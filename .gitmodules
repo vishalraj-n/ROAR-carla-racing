@@ -1,0 +1,3 @@
+[submodule "ROAR_PY"]
+	path = ROAR_PY
+	url = https://github.com/augcog/ROAR_PY.git

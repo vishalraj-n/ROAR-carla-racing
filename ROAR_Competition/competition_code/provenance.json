@@ -1,0 +1,66 @@
+{
+ "based_on": {
+  "study": "mt_v8",
+  "trial": 197,
+  "params": {
+   "src": "cm135_190_30",
+   "a_lat_max": 35.14346166972142,
+   "brake_scale": 0.918596490846047,
+   "cs0": 1.1840896622029506,
+   "cs1": 1.0665932855911056,
+   "cs2": 1.0592266375782586,
+   "cs3": 0.9690963117102818,
+   "cs4": 0.9488404050144397,
+   "cs5": 0.9517801016324483,
+   "cs6": 0.9245137940984642,
+   "cs7": 0.9972076610536553,
+   "cs8": 0.9993851142019917,
+   "cs9": 1.2030273439007035,
+   "lqr_q1": 3.0584587990638425,
+   "lqr_q3": 14.440580834352097,
+   "lqr_r": 81.37522400408412,
+   "lqr_preview_s": 0.1953308563927043,
+   "kv": 1.555004806808798,
+   "ellipse_frac": 1.5958712311929506,
+   "env_brake_frac": 0.927118504797166,
+   "lqr_q2": 0.13078147125510425,
+   "lqr_q4": 0.0011709491200450756,
+   "lag_s": 0.2565647922471422
+  }
+ },
+ "line": "sp_t12: cm135_190_30 with scrub-aware min-time lines spliced in (roar_racing/splice_line.py): cms_0.5 at 60-348, 652-853, 1940-2249; cms_0.75 at hairpin 2710-29; cmsb_0.35 (extra crash-spot margins) at 1362-1940 and 80-150; corner 7 (s~4000) speed scale x0.94 after a per-corner coordinate sweep",
+ "cfg": {
+  "retime": {
+   "src": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/sp_t12.npz",
+   "vp": {
+    "a_lat_max": 35.143,
+    "brake_scale": 0.919,
+    "corner_scales": [
+     1.184,
+     1.067,
+     1.059,
+     0.969,
+     0.949,
+     0.952,
+     0.925,
+     0.937,
+     0.999,
+     1.203
+    ],
+    "regions_src": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/cm135_190_30.npz"
+   }
+  },
+  "lat_mode": "lqr",
+  "lqr_q1": 3.0584587990638425,
+  "lqr_q3": 14.440580834352097,
+  "lqr_r": 81.37522400408412,
+  "lqr_preview_s": 0.1953308563927043,
+  "kv": 1.555004806808798,
+  "ellipse_alat": 56.08370267781386,
+  "env_brake_frac": 0.927118504797166,
+  "lqr_q2": 0.13078147125510425,
+  "lqr_q4": 0.0011709491200450756,
+  "lag_s": 0.2565647922471422,
+  "_tag": "A r0"
+ }
+}

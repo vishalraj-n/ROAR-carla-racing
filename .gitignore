@@ -1,0 +1,22 @@
+# heavy / machine-specific (see README for setup)
+.venv/
+carla/
+tools/
+logs/
+refs/
+.upstream_git/
+__pycache__/
+*.pyc
+scratch_*.py
+
+# experiment outputs: keep small results, drop sweeps and most candidate lines
+runs/sweeps/
+runs/optuna.db
+runs/*.log
+runs/lines/*
+!runs/lines/cm135_190_30.npz
+!runs/lines/cms_0.5.npz
+!runs/lines/cms_0.75.npz
+!runs/lines/cmsb_0.35.npz
+!runs/lines/sp_t12.npz
+!runs/lines/rt_3625f46253.npz
