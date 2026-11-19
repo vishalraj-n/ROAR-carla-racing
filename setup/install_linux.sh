@@ -90,7 +90,7 @@ else
     have=$(stat -c %s "$MONZA_ZIP" 2>/dev/null || echo 0)
     if [ "$have" != "$MONZA_SIZE" ]; then
       echo "    downloading 1.85 GB from Google Drive (resumable: re-run the script if it stops) ..."
-      curl -L --fail --retry 5 -C - -o "$MONZA_ZIP" "$MONZA_URL" || true
+      curl -L --fail --retry 5 --progress-bar -C - -o "$MONZA_ZIP" "$MONZA_URL" || true
     fi
     have=$(stat -c %s "$MONZA_ZIP" 2>/dev/null || echo 0)
     if [ "$have" != "$MONZA_SIZE" ] || [ "$(head -c 2 "$MONZA_ZIP")" != "PK" ]; then
@@ -119,7 +119,7 @@ else
   # mscoree/mshtml= : skip the Mono/Gecko install pop-ups (not needed by the simulator)
   run_x() { if [ -n "${DISPLAY:-}" ]; then "$@"; else xvfb-run -a "$@"; fi; }
   WINEPREFIX="$ROOT/tools/wineprefix" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" \
-    run_x wineboot -i >/dev/null 2>&1 || true
+    run_x sh -c 'wineboot -i; wineserver -w' >/dev/null 2>&1 || true   # -w: wait until the registry is written
   [ -f tools/wineprefix/system.reg ] || die "wineboot failed to create tools/wineprefix"
   ok "created"
 fi

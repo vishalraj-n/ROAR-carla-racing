@@ -13,20 +13,52 @@ scored on simulated time; final submission due 2026-12-11).
 | `runs/` | sysid data, margins, key race logs, submission backups; `runs/lines/` holds only the lines the final submission is built from |
 | `scripts/` | sim launch / pool / submission sync |
 
-## Setup (fresh machine)
-Not in git (too large / machine-specific): `carla/`, `.venv/`, `tools/` (Wine prefix), `logs/`, `refs/`,
-`runs/sweeps/`, `runs/optuna.db`, and most of `runs/lines/`.
+## Setup (new machine)
+### Linux (Ubuntu 22.04 tested) — one command
 ```bash
-git clone --recurse-submodules <this repo> && cd <repo>
-# 1. Monza v1.1 CARLA 0.9.12 build (Windows) from the ROAR docs: https://roar.gitbook.io/roar-competition-documentation/
-#    unzip so that carla/Monza/CarlaUE4/Binaries/Win64/CarlaUE4.exe exists
-#    (on Windows, just run CarlaUE4.exe; on Linux we run it under Wine 6 with -nullrhi, see start_sim.sh)
-# 2. Python 3.8 venv
-uv venv --python 3.8 .venv && source .venv/bin/activate
-uv pip install -r requirements.txt -e ROAR_PY/roar_py_core -e ROAR_PY/roar_py_carla
-# 3. Linux only: export WINEPREFIX=$PWD/tools/wineprefix; wineboot -i
-source env.sh && scripts/sim_pool.sh 1 && python roar_racing/evaluate.py --log runs/test.npz
+git clone --recurse-submodules https://github.com/vishalraj-n/carla-racing.git
+cd carla-racing
+./setup/install_linux.sh
 ```
+It installs everything and finishes with a 3-lap test race (prints the race time, ~318.6 s). It is safe to re-run
+(finished steps are skipped). What it does:
+
+| Step | What | Where |
+|---|---|---|
+| 1 | `sudo apt install wine wine64 xvfb unzip curl git` (Wine runs the Windows-only Monza build; Xvfb gives it a virtual screen) | system |
+| 2 | fetch the `ROAR_PY` submodule | `ROAR_PY/` |
+| 3 | install [uv](https://docs.astral.sh/uv/), create a Python 3.8 env with the pinned packages + ROAR_PY | `.venv/` |
+| 4 | download the official Monza v1.1 build (1.85 GB zip, ~5 GB unzipped) | `carla/Monza/` |
+| 5 | create the Wine prefix | `tools/wineprefix/` |
+| 6 | start one simulator, race the submission, stop it | `runs/install_test.npz` |
+
+Options: `--no-apt` (no sudo; install the apt packages yourself first), `--no-test`,
+`--monza-zip PATH` (use a zip you downloaded in a browser from
+[Google Drive](https://drive.google.com/file/d/1yb70hklLUsWAsQzeJ86_M6Bos2u2qbfH/view)).
+
+Needs: x86_64, ~10 GB free disk, ~2 GB RAM per simulator. **No GPU or monitor needed**: the simulator runs
+with rendering off (`-nullrhi`), and without a display `start_sim.sh` uses a virtual one automatically.
+
+Troubleshooting:
+- *Download fails / is an HTML page*: Google Drive throttles big downloads. Download the zip in a browser and
+  re-run with `--monza-zip`.
+- *Simulator doesn't start*: check `logs/sim_2000.log` and `carla/Monza/CarlaUE4/Saved/Logs/CarlaUE4.log`.
+  `wine --version` should work. Don't add `-quality-level=Low` (crashes at load).
+- *Python import errors (e.g. from ROS)*: always `source env.sh` first; it clears `PYTHONPATH`.
+- *Port already in use / phantom crashes after an interrupted run*: `scripts/sim_pool.sh stop`, then
+  `python scripts/clean_sims.py N`.
+
+### Windows (not tested yet)
+No Wine needed — Monza is a Windows build. Install [uv](https://docs.astral.sh/uv/) and Git, then in PowerShell:
+```powershell
+git clone --recurse-submodules https://github.com/vishalraj-n/carla-racing.git; cd carla-racing
+uv venv --python 3.8 .venv; .venv\Scripts\activate
+uv pip install -r requirements.txt -e ROAR_PY/roar_py_core -e ROAR_PY/roar_py_carla
+# download Monza_V1.1.zip (link above) and unzip it into carla\ so that carla\Monza\CarlaUE4.exe exists
+carla\Monza\CarlaUE4.exe -carla-rpc-port=2000 -nosound -nullrhi     # leave running; or omit -nullrhi to watch
+python roar_racing/evaluate.py --port 2000                          # in a second terminal
+```
+The `scripts/*.sh` helpers are bash (use Git Bash or WSL); the Python tools work as-is.
 
 ## Quick start
 ```bash

@@ -20,3 +20,7 @@ runs/lines/*
 !runs/lines/cmsb_0.35.npz
 !runs/lines/sp_t12.npz
 !runs/lines/rt_3625f46253.npz
+
+# created by setup/install_linux.sh
+downloads/
+runs/install_test.npz

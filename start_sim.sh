@@ -14,4 +14,9 @@ use_x=0     # use the real display only if one is reachable
 if [ -n "$DISPLAY" ]; then
   if command -v xset >/dev/null; then xset q >/dev/null 2>&1 && use_x=1; else use_x=1; fi
 fi
-if [ $use_x = 1 ]; then exec "${CMD[@]}"; else exec xvfb-run -a "${CMD[@]}"; fi
+if [ $use_x = 0 ] && [ -z "$_ROAR_IN_XVFB" ]; then
+  # re-run this script inside a virtual display; xvfb-run's own command line must not contain "CarlaUE4.exe",
+  # otherwise `pkill -f CarlaUE4[.]exe` (sim_pool.sh stop) kills xvfb-run too and leaves Xvfb running
+  _ROAR_IN_XVFB=1 exec xvfb-run -a "$ROOT/start_sim.sh" "$PORT" "$@"
+fi
+exec "${CMD[@]}"
