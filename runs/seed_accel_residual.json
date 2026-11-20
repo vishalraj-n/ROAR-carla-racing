@@ -1,0 +1,5 @@
+[
+  {"chicane_bias": 0.5, "hairpin_bias": 0.8, "speed_gain": 0.3, "accel_gain": 0.0},
+  {"chicane_bias": 0.0, "hairpin_bias": 1.0, "speed_gain": 0.45, "accel_gain": -0.3},
+  {"chicane_bias": 0.6, "hairpin_bias": 0.0, "speed_gain": 0.2, "accel_gain": 0.25}
+]

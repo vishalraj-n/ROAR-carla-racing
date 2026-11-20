@@ -1,6 +1,10 @@
 """Black-box tuning of the classical controller + racing line with Optuna, using a pool of sims.
 
     python roar_racing/tune.py --study ctrl_v1 --trials 120 [--ports 2000 2010 ...]
+    python roar_racing/tune.py --space offsets --study local_caps --trials 25 --safe-clear 0.99
+
+The offsets space starts at zero, holds the submission line/controller fixed,
+and records each candidate's retiming config and evaluation log in runs/sweeps/.
 
 Objective = race time (3 laps, official rules) + penalties:
   * any respawn (major collision)       -> 1000 + 10 * progress deficit
@@ -17,6 +21,7 @@ import threading
 import optuna
 
 import sweep as sw
+from accel_residual import BOUNDS, WINDOWS
 
 SAFE_CLEAR = 1.30   # car centre to fence line (--safe-clear); the 319.65 s winner ran clean at 0.90
 
@@ -79,6 +84,42 @@ def suggest_mt(trial):
     return cfg
 
 
+# Centerline metres, matching compare_runs.py. Avoid the saturated exit/fast complex.
+OFFSET_WINDOWS = {
+    "first_entry": (1000.0, 80.0),
+    # Raw caps on the straight braking approach are inactive. The binding
+    # turn-in cap propagates back through the braking pass to brake release.
+    "hairpin_turn_in": (5513.0, 24.0),
+    "hairpin_early_exit": (5522.0, 12.0),
+}
+OFFSET_LIMIT = 1.5  # m/s (~5.4 km/h) at each window center
+
+
+def offset_baseline():
+    """Reproduce the shipped line and controller; only the local caps may vary."""
+    comp = os.path.join(sw.ROOT, "ROAR_Competition", "competition_code")
+    with open(os.path.join(comp, "controller_params.json")) as f:
+        cfg = json.load(f)
+    with open(os.path.join(comp, "provenance.json")) as f:
+        vp = json.load(f)["cfg"]["retime"]["vp"]
+    # Provenance paths are from the machine that exported the submission.
+    if vp.get("regions_src"):
+        vp["regions_src"] = os.path.join(sw.ROOT, "runs", "lines", os.path.basename(vp["regions_src"]))
+    cfg["retime"] = {"src": os.path.join(comp, "racing_line.npz"), "vp": vp}
+    return cfg
+
+
+def suggest_offsets(trial, baseline):
+    offsets = [[mid, radius, trial.suggest_float(name, -OFFSET_LIMIT, OFFSET_LIMIT)]
+               for name, (mid, radius) in OFFSET_WINDOWS.items()]
+    spec = baseline["retime"]
+    return dict(baseline, retime=dict(spec, vp=dict(spec["vp"], speed_offsets=offsets)))
+
+
+def suggest_accel_residual(trial):
+    return {"_accel_residual": {name: trial.suggest_float(name, *bounds) for name, bounds in BOUNDS.items()}}
+
+
 DAMP = [False]
 REGIONS_SRC = [None]
 N_CS = [9]                 # number of per-corner grip scales (lines with 10 corner regions need 10)
@@ -109,7 +150,8 @@ def main():
     ap.add_argument("--trials", type=int, default=120)
     ap.add_argument("--ports", type=int, nargs="+", default=[2000, 2010, 2020, 2030, 2040, 2050])
     ap.add_argument("--seed-config", default=None, help="json of params to enqueue first")
-    ap.add_argument("--space", default="lqr", choices=["lqr", "mt"])
+    ap.add_argument("--space", default="lqr", choices=["lqr", "mt", "offsets", "accel-residual"],
+                    help="offsets/accel-residual: tune local speed caps/acceleration with the submission line fixed")
     ap.add_argument("--lines", nargs="+", default=[])
     ap.add_argument("--alat-range", type=float, nargs=2, default=[26.0, 40.0])
     ap.add_argument("--cs-range", type=float, nargs=2, default=[0.8, 1.25])
@@ -131,11 +173,38 @@ def main():
     A_LAT_RANGE[:] = a.alat_range
     CS_RANGE[:] = a.cs_range
     suggest_fn = suggest_mt if a.space == "mt" else suggest
+    if a.space == "offsets":
+        baseline = offset_baseline()
+        suggest_fn = lambda trial: suggest_offsets(trial, baseline)
+    elif a.space == "accel-residual":
+        suggest_fn = suggest_accel_residual
     os.makedirs(os.path.join(sw.ROOT, "runs", "sweeps"), exist_ok=True)
     storage = f"sqlite:///{os.path.join(sw.ROOT, 'runs', 'optuna.db')}"
     study = optuna.create_study(study_name=a.study, storage=storage, direction="minimize",
                                 load_if_exists=True,
-                                sampler=optuna.samplers.TPESampler(multivariate=True, n_startup_trials=18, seed=0))
+                                sampler=optuna.samplers.TPESampler(multivariate=True,
+                                                                    n_startup_trials={"offsets": 10, "accel-residual": 7}.get(a.space, 18),
+                                                                   seed=0))
+    if a.space == "offsets":
+        signature = {name: list(window) for name, window in OFFSET_WINDOWS.items()}
+        if study.get_trials(deepcopy=False):
+            if study.user_attrs.get("offset_windows") != signature:
+                ap.error("existing study has a different search space; choose a new --study name")
+        else:
+            study.set_user_attr("offset_windows", signature)
+            zero = dict.fromkeys(OFFSET_WINDOWS, 0.0)
+            study.enqueue_trial(zero)
+            for name in OFFSET_WINDOWS:
+                for delta in (-1.0, 1.0):
+                    study.enqueue_trial(dict(zero, **{name: delta}))
+    if a.space == "accel-residual":
+        signature = {"windows": [list(w) for w in WINDOWS], "bounds": {k: list(v) for k, v in BOUNDS.items()}}
+        if study.get_trials(deepcopy=False):
+            if study.user_attrs.get("accel_residual") != signature:
+                ap.error("existing study has a different search space; choose a new --study name")
+        else:
+            study.set_user_attr("accel_residual", signature)
+            study.enqueue_trial(dict.fromkeys(BOUNDS, 0.0))
     if a.seed_config:
         for p in json.load(open(a.seed_config)):
             study.enqueue_trial(p)

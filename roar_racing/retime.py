@@ -1,6 +1,9 @@
 """Recompute the speed profile of an existing line file with given VehicleParams.
 
     python roar_racing/retime.py in.npz out.npz '{"a_lat_max": 36}'
+
+Optional ``speed_offsets`` entries are [center_m, radius_m, delta_m/s] on the
+closed centerline, with each delta tapering smoothly to zero at its radius.
 """
 import json
 import os
@@ -12,12 +15,28 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import racing_line as rl  # noqa: E402
 
 
+def speed_offset_array(center, offsets):
+    """Sum compact raised-cosine bumps, including across the start/finish seam."""
+    ds = np.linalg.norm(np.roll(center, -1, axis=0) - center, axis=1)
+    station = np.r_[0.0, np.cumsum(ds[:-1])]
+    length = ds.sum()
+    out = np.zeros(len(center))
+    for mid, radius, delta in offsets:
+        if not np.all(np.isfinite([mid, radius, delta])) or not 0 < radius <= length / 2:
+            raise ValueError("speed offsets require finite values and 0 < radius <= half a lap")
+        dist = np.abs((station - mid + length / 2) % length - length / 2)
+        inside = dist < radius
+        out[inside] += delta * 0.5 * (1 + np.cos(np.pi * dist[inside] / radius))
+    return out
+
+
 def retime(src, dst, vp_dict):
     d = dict(np.load(src, allow_pickle=True))
     vp = rl.VehicleParams()
     vp_dict = dict(vp_dict)
     scales = vp_dict.pop("corner_scales", None)
     exps = vp_dict.pop("corner_exps", None)   # {corner index: ellipse exponent}
+    offsets = vp_dict.pop("speed_offsets", None)
     rsrc = vp_dict.pop("regions_src", None)   # line file whose curvature defines the corner regions
     regions = None
     if rsrc:
@@ -39,7 +58,10 @@ def retime(src, dst, vp_dict):
             L = (b - a) % len(kap) + 1
             for j in range(-40, L):            # include the braking approach before the corner
                 e_arr[(a + j) % len(kap)] = float(ex)
-    d["v"] = rl.speed_profile(kap, seg, vp, a_lat_arr=arr, e_arr=e_arr)
+    dv = speed_offset_array(d["center"], offsets) if offsets else None
+    if dv is not None and not dv.any():
+        dv = None  # all-zero offsets preserve the unmodified profile exactly
+    d["v"] = rl.speed_profile(kap, seg, vp, a_lat_arr=arr, e_arr=e_arr, cap_offsets=dv)
     d["lap_time"] = rl.lap_time(d["v"], seg)
     np.savez(dst, **d)
     return d["lap_time"]

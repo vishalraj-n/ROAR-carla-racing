@@ -94,8 +94,47 @@ scripts/sim_pool.sh stop
 8. Analysis: `compare_runs.py a.npz b.npz` (metre-by-metre time delta), `slip_report.py` (slip/scrub),
    `evaluate.py --comp-dir DIR` runs any submission folder (e.g. `refs/run_micah`, the 319.65 s winner).
 
+## Bounded acceleration residual experiment
+
+Optional, evaluation-only correction at the first chicane and hairpin. Four coefficients
+weight local position, preview speed error, and recent measured acceleration. The
+correction is capped at ±1.5 m/s² and applied before the existing braking and traction
+limits. The racing line, target profile, steering, and recovery are unchanged.
+
+```bash
+source env.sh
+# Diagnose any clean Monza baseline log with a_req and a_des telemetry.
+python roar_racing/accel_experiment.py diagnose runs/sweeps/local_residual_v1/baseline.npz
+OPENBLAS_NUM_THREADS=1 python roar_racing/tune.py --space accel-residual \
+  --study accel_residual_v1 --trials 12 --ports 2050 2060 2070 \
+  --safe-clear 1.019 --seed-config runs/seed_accel_residual.json
+OPENBLAS_NUM_THREADS=1 python roar_racing/accel_experiment.py verify --study accel_residual_v1 \
+  --out runs/sweeps/accel_residual_holdout_v1 --pairs 601:2010 607:2020 613:2030
+```
+
+Verification uses two residual-off runs and one candidate per seed, with matching
+action noise on the same simulator. The candidate must beat both baselines on every
+seed by more than the largest within-seed baseline time spread (at least one 0.05 s
+tick), with no worse minimum fence clearance and zero respawns. See `report.json`
+in the output directory. The experiment does not update the submitted controller.
+
 ## Caveats
 - The sim runs with `-nullrhi` (no rendering): Wine's D3D11 crashes and DXVK isn't installed.
   Cameras can't be attached, so `evaluate.py` replicates the official `evaluate_solution`
   minus the camera, using the official `RoarCompetitionRule` unchanged.
 - Don't use `-quality-level=Low` (it crashes at load).
+
+
+### How to visualize?
+Terminal 1:
+```bash
+source env.sh
+export WINEPREFIX=$PWD/tools/wineprefix
+wine carla/Monza/CarlaUE4/Binaries/Win64/CarlaUE4.exe CarlaUE4 -carla-rpc-port=2000 -windowed -ResX=1280 -ResY=720
+
+```
+Terminal 2:
+```bash
+source env.sh
+python roar_racing/evaluate.py --log runs/test.npz
+```

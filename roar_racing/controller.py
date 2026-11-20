@@ -17,6 +17,7 @@ from lqr_lateral import LQRLateral
 from vehicle_model import inverse as long_inverse, ACTUATOR_LAG_S, max_decel, accel_full_throttle
 
 STEER_SIGN = -1.0
+ACCEL_TAU = 0.18  # seconds, filter on finite-difference speed
 
 
 # CARLA tesla.model3 steering curve: (speed km/h, multiplier on max_steer_angle)
@@ -98,6 +99,10 @@ class RacingController:
         self.s = np.concatenate([[0.0], np.cumsum(seg)[:-1]])
         self.L = float(seg.sum())
         self.v_ref = np.asarray(v_profile, dtype=float)
+        self.brake_residual = None  # optional per-station correction to the accel request (m/s^2)
+        self.accel_residual = None
+        self._previous_speed = None
+        self._recent_accel = 0.0
         self.kappa = np.zeros(self.N) if kappa is None else np.asarray(kappa, dtype=float)
         self.idx = None
         self.int_err = 0.0
@@ -134,6 +139,8 @@ class RacingController:
         # LQR would answer with full lock -> immediate re-crash -> respawn loop
         self.last_yaw = None
         self.last_steer = 0.0
+        self._previous_speed = None
+        self._recent_accel = 0.0
 
     def _check_teleport(self, pos, speed, dt):
         """Respawn = position jump that the current speed cannot explain (the official runner moves
@@ -274,6 +281,19 @@ class RacingController:
         v_tgt = sc * self.v_ref[j]
         a_ff = sc * sc * (self.v_ref[j1] ** 2 - self.v_ref[j] ** 2) / (2 * max(self.seg[j], 1e-3))
         a_des = a_ff + p.kv * (v_tgt - speed) + p.a_des_offset
+        if self.brake_residual is not None:
+            a_des += self.brake_residual[idx]
+        a_residual = 0.0
+        if self._previous_speed is not None:
+            a_meas = (speed - self._previous_speed) / dt
+            self._recent_accel += dt / (ACCEL_TAU + dt) * (a_meas - self._recent_accel)
+            if self.accel_residual is not None and not self._launch_left:
+                a_residual = self.accel_residual.correction(idx, v_tgt - speed, self._recent_accel)
+                a_des += a_residual
+        else:
+            a_meas = np.nan
+        self._previous_speed = speed
+        a_pre_limits = a_des
         # safety envelope: highest speed from which env_brake_frac*max braking still meets
         # the profile at every point within the horizon (lag-compensated distance)
         if not hasattr(self, "_mean_seg"):
@@ -309,5 +329,6 @@ class RacingController:
         elif self._launch_left and speed >= 0.5:
             self._launch_left = 0
         info = dict(idx=idx, v_tgt=v_tgt, cte=self.cross_track_error(pos, idx), lookahead=L_la, reverse=reverse,
-                    a_req=a_req, a_des=a_des, beta=beta_deg)
+                    a_req=a_req, a_des=a_des, beta=beta_deg, a_meas=a_meas, a_residual=a_residual,
+                    a_pre_limits=a_pre_limits, v_env=v_env)
         return throttle, steer, brake, info

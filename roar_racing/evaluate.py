@@ -34,10 +34,21 @@ def make_logged_solution(log, param_overrides):
         async def initialize(self):
             await super().initialize()
             line_file = param_overrides.get("_line")
-            if line_file:
-                from racing_controller import RacingController
-                ln = np.load(line_file)
-                self.controller = RacingController(ln["line"], ln["v"], ln["kappa"], self.controller.p)
+            brake_residual = param_overrides.get("_brake_residual")
+            accel_cfg = param_overrides.get("_accel_residual")
+            if line_file or brake_residual or accel_cfg is not None:
+                if brake_residual or accel_cfg is not None:
+                    from controller import RacingController
+                else:
+                    from racing_controller import RacingController
+                with np.load(line_file or os.path.join(COMP, "racing_line.npz")) as ln:
+                    self.controller = RacingController(ln["line"], ln["v"], ln["kappa"], self.controller.p)
+                    if brake_residual:
+                        from retime import speed_offset_array
+                        self.controller.brake_residual = speed_offset_array(ln["center"], brake_residual)
+                    if accel_cfg is not None:
+                        from accel_residual import AccelResidual
+                        self.controller.accel_residual = AccelResidual(ln["center"], accel_cfg)
                 loc = self.location_sensor.get_last_gym_observation()
                 self.controller.localize(np.asarray(loc[:2]))
             for k, v in param_overrides.items():
@@ -83,12 +94,16 @@ def make_logged_solution(log, param_overrides):
             log.append([loc[0], loc[1], loc[2], rpy[2], float(np.linalg.norm(vel)),
                         control["throttle"], control["steer"], control["brake"],
                         info.get("v_tgt", np.nan), info.get("cte", np.nan), info.get("idx", -1),
-                        float(np.linalg.norm(col.impulse_normal)) if col is not None else 0.0])
+                        float(np.linalg.norm(col.impulse_normal)) if col is not None else 0.0,
+                        info.get("a_req", np.nan), info.get("a_des", np.nan), info.get("beta", np.nan),
+                        info.get("a_meas", np.nan), info.get("a_residual", np.nan),
+                        info.get("a_pre_limits", np.nan), info.get("v_env", np.nan)])
             return control
     return LoggedSolution
 
 
-COLS = ["x", "y", "z", "yaw", "speed", "throttle", "steer", "brake", "v_tgt", "cte", "idx", "collision"]
+COLS = ["x", "y", "z", "yaw", "speed", "throttle", "steer", "brake", "v_tgt", "cte", "idx", "collision",
+        "a_req", "a_des", "beta", "a_meas", "a_residual", "a_pre_limits", "v_env"]
 
 
 async def evaluate_no_camera(world, solution_constructor, max_seconds, log_cb=None, abort_on_respawn=False):

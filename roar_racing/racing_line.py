@@ -151,11 +151,14 @@ def corner_scale_array(kappa, scales, blend=30, regions=None):
     return out
 
 
-def speed_profile(kappa, ds, p: VehicleParams, n_laps_wrap=2, a_lat_arr=None, e_arr=None):
-    """Closed-loop forward/backward pass. Returns v (N,). a_lat_arr: optional per-index lateral limit."""
+def speed_profile(kappa, ds, p: VehicleParams, n_laps_wrap=2, a_lat_arr=None, e_arr=None,
+                  cap_offsets=None):
+    """Closed-loop forward/backward pass with optional per-station cap offsets in m/s."""
     N = len(kappa)
     alat = np.full(N, p.a_lat_max) if a_lat_arr is None else np.asarray(a_lat_arr, dtype=float)
     v_lim = np.minimum(np.sqrt(alat / np.maximum(np.abs(kappa), 1e-6)), p.v_max)
+    if cap_offsets is not None:
+        v_lim = np.clip(v_lim + cap_offsets, 1.0, p.v_max)
     # friction-ellipse exponent: scalar, or per index (e.g. trail braking allowed only in some corners)
     e_arr = np.full(N, float(p.ellipse_exp)) if e_arr is None else np.asarray(e_arr, dtype=float)
 
