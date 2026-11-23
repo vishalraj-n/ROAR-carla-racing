@@ -24,3 +24,8 @@ runs/lines/*
 # created by setup/install_linux.sh
 downloads/
 runs/install_test.npz
+.idea/
+
+# experiment logs / optuna storage (large, local only)
+runs/p31*/
+runs/*.db

@@ -57,7 +57,12 @@ class RoarCompetitionSolution:
                 for k, v in json.load(f).items():
                     if hasattr(params, k):
                         setattr(params, k, v)
-        self.controller = RacingController(line["line"], line["v"], line["kappa"], params)
+        self.controller = RacingController(line["line"], line["v"], line["kappa"], params,
+                                           ell_scale=line["ell_scale"] if "ell_scale" in line.files else None,
+                                           env_scale=line["env_scale"] if "env_scale" in line.files else None)
+        for _k in ("ff_scale", "fb_scale", "ell_exp", "bk_scale", "w_r", "w_e1", "w_e2"):
+            if _k in line.files:
+                setattr(self.controller, _k, line[_k])
         vehicle_location = self.location_sensor.get_last_gym_observation()
         self.controller.localize(np.asarray(vehicle_location[:2]))
         self.last_info = None
@@ -85,7 +90,7 @@ class RoarCompetitionSolution:
             "throttle": throttle,
             "steer": steer,
             "brake": brake,
-            "hand_brake": 0.0,
+            "hand_brake": float(info.get("hand_brake", 0)),
             "reverse": int(info.get("reverse", 0)),
             "target_gear": 0
         }

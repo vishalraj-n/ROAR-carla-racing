@@ -79,8 +79,8 @@ class LQRLateral:
     def gain(self, u):
         return np.array([np.interp(u, self.speeds, self.K[:, i]) for i in range(4)])
 
-    def delta(self, u, e1, e1d, e2, e2d, kappa_ff):
+    def delta(self, u, e1, e1d, e2, e2d, kappa_ff, ff=1.0, fb=1.0):
         d_ss, vy_ss = steady_state(u, kappa_ff)
         e2_ss = -vy_ss / max(u, 3.0)   # body slip shows up as a heading offset at steady state
         x = np.array([e1, e1d, e2 - e2_ss, e2d])
-        return d_ss - float(self.gain(u) @ x)
+        return ff * d_ss - fb * float(self.gain(u) @ x)

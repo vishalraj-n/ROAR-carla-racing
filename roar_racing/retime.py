@@ -37,7 +37,10 @@ def retime(src, dst, vp_dict):
     scales = vp_dict.pop("corner_scales", None)
     exps = vp_dict.pop("corner_exps", None)   # {corner index: ellipse exponent}
     offsets = vp_dict.pop("speed_offsets", None)
+    brakes = vp_dict.pop("corner_brakes", None)   # {corner index: braking-decel multiplier on its approach}
     rsrc = vp_dict.pop("regions_src", None)   # line file whose curvature defines the corner regions
+    hb_boost = vp_dict.pop("hb_boost", None)
+    hb_span = vp_dict.pop("hb_span", 100)
     regions = None
     if rsrc:
         k0, _ = rl.curvature_closed(np.load(rsrc)["line"])
@@ -58,10 +61,32 @@ def retime(src, dst, vp_dict):
             L = (b - a) % len(kap) + 1
             for j in range(-40, L):            # include the braking approach before the corner
                 e_arr[(a + j) % len(kap)] = float(ex)
+    b_arr = None
+    if brakes and any(float(x) != 1.0 for x in brakes.values()):
+        b_arr = np.ones(len(kap))
+        regs = rl.corner_regions(kap) if regions is None else regions
+        for c, bs in brakes.items():
+            a, b = regs[int(c)]
+            L = (b - a) % len(kap) + 1
+            for j in range(-80, L // 2):        # braking approach + corner entry
+                b_arr[(a + j) % len(kap)] = float(bs)
+    # hand-brake boost {corner: k}: braking decel x k on the straight approach [a - hb_span, a) of the
+    # corner (where the controller engages the hand brake); stored as env_scale for the controller's envelope
+    hb = hb_boost
+    d.pop("env_scale", None)
+    if hb and any(float(x) != 1.0 for x in hb.values()):
+        regs = rl.corner_regions(kap) if regions is None else regions
+        env = np.ones(len(kap))
+        for c, k in hb.items():
+            a, _ = regs[int(c)]
+            for j in range(-int(hb_span), 0):
+                env[(a + j) % len(kap)] = float(k)
+        b_arr = env.copy() if b_arr is None else b_arr * env
+        d["env_scale"] = env
     dv = speed_offset_array(d["center"], offsets) if offsets else None
     if dv is not None and not dv.any():
         dv = None  # all-zero offsets preserve the unmodified profile exactly
-    d["v"] = rl.speed_profile(kap, seg, vp, a_lat_arr=arr, e_arr=e_arr, cap_offsets=dv)
+    d["v"] = rl.speed_profile(kap, seg, vp, a_lat_arr=arr, e_arr=e_arr, cap_offsets=dv, brake_arr=b_arr)
     d["lap_time"] = rl.lap_time(d["v"], seg)
     np.savez(dst, **d)
     return d["lap_time"]

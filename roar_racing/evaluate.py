@@ -42,7 +42,12 @@ def make_logged_solution(log, param_overrides):
                 else:
                     from racing_controller import RacingController
                 with np.load(line_file or os.path.join(COMP, "racing_line.npz")) as ln:
-                    self.controller = RacingController(ln["line"], ln["v"], ln["kappa"], self.controller.p)
+                    self.controller = RacingController(ln["line"], ln["v"], ln["kappa"], self.controller.p,
+                                                       ell_scale=ln["ell_scale"] if "ell_scale" in ln.files else None,
+                                           env_scale=ln["env_scale"] if "env_scale" in ln.files else None)
+                    for _k in ("ff_scale", "fb_scale", "ell_exp", "bk_scale", "w_r", "w_e1", "w_e2"):
+                        if _k in ln.files:
+                            setattr(self.controller, _k, ln[_k])
                     if brake_residual:
                         from retime import speed_offset_array
                         self.controller.brake_residual = speed_offset_array(ln["center"], brake_residual)

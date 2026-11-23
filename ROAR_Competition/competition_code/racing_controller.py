@@ -17,6 +17,7 @@ from lqr_lateral import LQRLateral
 from vehicle_model import inverse as long_inverse, ACTUATOR_LAG_S, max_decel, accel_full_throttle
 
 STEER_SIGN = -1.0
+ACCEL_TAU = 0.18  # seconds, filter on finite-difference speed
 
 
 # CARLA tesla.model3 steering curve: (speed km/h, multiplier on max_steer_angle)
@@ -54,6 +55,38 @@ class ControllerParams:
     # combined slip: cap positive accel by a friction ellipse on the current lateral demand
     ellipse_alat: float = 0.0          # m/s^2 lateral capacity used for the cap (0 = off)
     ellipse_min_frac: float = 0.0      # always allow this fraction of full-throttle accel
+    # the cap reads the path curvature this far ahead (s, times speed) instead of at the car: the
+    # throttle acts ~0.2 s late, so a previewed cap releases earlier on exits and engages earlier on entries
+    ellipse_preview_s: float = 0.0
+    ellipse_exp: float = 2.0           # cap shape: frac = (1 - (a_lat/ell)^n)^(1/n); 2 = friction ellipse
+    # hand brake (official action) on top of the brake during hard straight-line braking: engaged while
+    # brake >= hb_min_brake, |steer| <= hb_max_steer and speed >= hb_min_speed (hb_min_brake 0 = off)
+    # slip countersteer (LQR mode): delta += beta_k * sign(beta) * max(0, |beta| - beta_dead) [rad per rad]
+    # (beta < 0 = nose inside a left turn = oversteer -> steer right; a saturated rear axle makes extra slip
+    # pure drag, so holding beta small should keep the cornering force with less scrub)
+    beta_k: float = 0.0
+    beta_dead: float = 0.0             # deg
+    beta_sat: float = 0.0              # deg: >0 saturates the countersteer input, beta -> beta_sat*tanh(beta/beta_sat)
+    beta_k2: float = 0.0               # extra quadratic countersteer: delta += beta_k2 * sign(beta) * beta_rad^2
+    beta_kd: float = 0.0               # slip-rate damping: delta += beta_kd * d(beta)/dt [rad per rad/s], low-passed
+    beta_kd_lpf: float = 0.5
+    beta_a: float = 0.0                # m: use the front-axle slip direction beta + beta_a*r/u instead of beta
+    k_r_lqr: float = 0.0               # LQR mode: delta += k_r_lqr * (yaw_rate - u*kappa)  [rad per rad/s]
+    hb_min_brake: float = 0.0
+    hb_max_steer: float = 0.05
+    hb_min_speed: float = 20.0
+    # hand-brake turn: hand brake on while the car is in stations [hbt_s0, hbt_s1) above hbt_min_speed (s1 <= s0 = off)
+    hbt_s0: int = 0
+    hbt_s1: int = 0
+    hbt_min_speed: float = 25.0
+    throttle_snap: float = 0.0         # throttle at or above this -> 1.0 (0 = off)
+    # straight snap: above snap_v (m/s), with planned lateral accel <= snap_alat (here and snap_preview_s
+    # ahead), |beta| <= 3 deg and a positive accel request -> throttle 1.0 (the model inverse saturates
+    # near top speed at ~0.98, and engine braking makes those 2 % expensive). snap_v 0 = off
+    snap_v: float = 0.0
+    snap_alat: float = 2.0
+    snap_preview_s: float = 0.5
+    snap_a: float = 0.0
     # traction control on the body slip angle beta = atan2(vy, vx): above tc_beta0 (deg) the
     # positive accel cap falls linearly by tc_gain (fraction of full-throttle accel per degree),
     # down to tc_amin m/s^2 (near-neutral; throttle 0 is a strong brake in this car)
@@ -89,8 +122,23 @@ class ControllerParams:
 
 
 class RacingController:
-    def __init__(self, line_xy, v_profile, kappa=None, params: ControllerParams = None):
+    def __init__(self, line_xy, v_profile, kappa=None, params: ControllerParams = None, ell_scale=None,
+                 env_scale=None):
         self.p = params or ControllerParams()
+        # optional per-station multiplier on ellipse_alat (per-corner throttle cap in curves)
+        self.ell_scale = None if ell_scale is None else np.asarray(ell_scale, dtype=float)
+        # optional per-station multiplier on the envelope's braking decel (hand-brake approaches)
+        self.env_scale = None if env_scale is None else np.asarray(env_scale, dtype=float)
+        # optional per-station multipliers on the LQR steady-state feedforward and on its feedback term
+        self.ff_scale = None
+        self.fb_scale = None
+        self.ell_exp = None     # optional per-station cap exponent (overrides ellipse_exp)
+        self.bk_scale = None    # optional per-station multiplier on beta_k
+        # optional learned linear steering residual, per-station weights (line arrays w_r, w_e1, w_e2):
+        # delta += w_r*(yaw_rate - u*kappa) + w_e1*e1 + w_e2*e2   [rad per rad/s, per m, per rad]
+        self.w_r = None
+        self.w_e1 = None
+        self.w_e2 = None
         self.xy = np.asarray(line_xy, dtype=float)
         self.N = len(self.xy)
         seg = np.linalg.norm(np.roll(self.xy, -1, 0) - self.xy, axis=1)
@@ -98,6 +146,10 @@ class RacingController:
         self.s = np.concatenate([[0.0], np.cumsum(seg)[:-1]])
         self.L = float(seg.sum())
         self.v_ref = np.asarray(v_profile, dtype=float)
+        self.brake_residual = None  # optional per-station correction to the accel request (m/s^2)
+        self.accel_residual = None
+        self._previous_speed = None
+        self._recent_accel = 0.0
         self.kappa = np.zeros(self.N) if kappa is None else np.asarray(kappa, dtype=float)
         self.idx = None
         self.int_err = 0.0
@@ -134,6 +186,8 @@ class RacingController:
         # LQR would answer with full lock -> immediate re-crash -> respawn loop
         self.last_yaw = None
         self.last_steer = 0.0
+        self._previous_speed = None
+        self._recent_accel = 0.0
 
     def _check_teleport(self, pos, speed, dt):
         """Respawn = position jump that the current speed cannot explain (the official runner moves
@@ -229,7 +283,34 @@ class RacingController:
             e1d = vy + u * np.sin(e2)
             e2d = yaw_rate - u * kap[idx]
             kff = kap[self.point_ahead(idx, u * p.lqr_preview_s)]
-            delta = self._lqr.delta(u, e1, e1d, e2, e2d, kff)
+            delta = self._lqr.delta(u, e1, e1d, e2, e2d, kff,
+                                    ff=1.0 if self.ff_scale is None else float(self.ff_scale[idx]),
+                                    fb=1.0 if self.fb_scale is None else float(self.fb_scale[idx]))
+            b_eff = beta_deg + (np.degrees(p.beta_a * yaw_rate / u) if p.beta_a else 0.0)
+            if p.beta_sat > 0:
+                b_eff = p.beta_sat * float(np.tanh(b_eff / p.beta_sat))
+            if p.beta_k and abs(b_eff) > p.beta_dead:
+                bk = p.beta_k * (1.0 if self.bk_scale is None else float(self.bk_scale[idx]))
+                delta += bk * np.sign(b_eff) * np.radians(abs(b_eff) - p.beta_dead)
+            if p.beta_k2 or p.beta_kd:
+                sc = 1.0 if self.bk_scale is None else float(self.bk_scale[idx])
+                br = np.radians(beta_deg)
+                delta += p.beta_k2 * sc * np.sign(br) * br * br
+                b0 = getattr(self, "_beta_prev", None)
+                rate = 0.0 if b0 is None else (br - b0) / dt
+                self._beta_prev = br
+                rf = getattr(self, "_beta_rate_f", 0.0)
+                rf = p.beta_kd_lpf * rf + (1.0 - p.beta_kd_lpf) * rate
+                self._beta_rate_f = rf
+                delta += p.beta_kd * sc * rf
+            if p.k_r_lqr:
+                delta += p.k_r_lqr * (yaw_rate - u * kap[idx])
+            if self.w_r is not None:
+                delta += float(self.w_r[idx]) * (yaw_rate - u * kap[idx])
+            if self.w_e1 is not None:
+                delta += float(self.w_e1[idx]) * e1
+            if self.w_e2 is not None:
+                delta += float(self.w_e2[idx]) * e2
         else:
             # ---- lateral: pure pursuit
             L_la = float(np.clip(p.la_base + p.la_gain * speed, p.la_min, p.la_max))
@@ -274,6 +355,19 @@ class RacingController:
         v_tgt = sc * self.v_ref[j]
         a_ff = sc * sc * (self.v_ref[j1] ** 2 - self.v_ref[j] ** 2) / (2 * max(self.seg[j], 1e-3))
         a_des = a_ff + p.kv * (v_tgt - speed) + p.a_des_offset
+        if self.brake_residual is not None:
+            a_des += self.brake_residual[idx]
+        a_residual = 0.0
+        if self._previous_speed is not None:
+            a_meas = (speed - self._previous_speed) / dt
+            self._recent_accel += dt / (ACCEL_TAU + dt) * (a_meas - self._recent_accel)
+            if self.accel_residual is not None and not self._launch_left:
+                a_residual = self.accel_residual.correction(idx, v_tgt - speed, self._recent_accel)
+                a_des += a_residual
+        else:
+            a_meas = np.nan
+        self._previous_speed = speed
+        a_pre_limits = a_des
         # safety envelope: highest speed from which env_brake_frac*max braking still meets
         # the profile at every point within the horizon (lag-compensated distance)
         if not hasattr(self, "_mean_seg"):
@@ -283,16 +377,25 @@ class RacingController:
         d = np.maximum(np.cumsum(self.seg[(idx + np.arange(m)) % self.N]) - speed * p.lag_s, 0.0)
         v_ah = sc * self.v_ref[jj]
         a_b = p.env_brake_frac * float(max_decel(speed))
+        if self.env_scale is not None:
+            a_b *= self.env_scale[idx]
         v_env = float(np.min(np.sqrt(v_ah ** 2 + 2 * a_b * d)))
         a_req = 0.0
         if speed > v_env:
             a_req = a_b + p.kv * (speed - v_env)
             a_des = min(a_des, -a_req)
         if p.ellipse_alat > 0 and a_des > 0:
-            a_lat = speed * speed * abs(self.kappa[idx])
+            ic = self.point_ahead(idx, speed * p.ellipse_preview_s) if p.ellipse_preview_s > 0 else idx
+            a_lat = speed * speed * abs(self.kappa[ic])
             if p.ellipse_measured:
                 a_lat = max(a_lat, abs(speed * yaw_rate))
-            frac = np.sqrt(max(0.0, 1.0 - (a_lat / p.ellipse_alat) ** 2))
+            ell = p.ellipse_alat * (self.ell_scale[ic] if self.ell_scale is not None else 1.0)
+            x = min(1.0, a_lat / ell)
+            n_exp = p.ellipse_exp if self.ell_exp is None else float(self.ell_exp[ic])
+            if n_exp == 2.0:
+                frac = np.sqrt(1.0 - x * x)
+            else:
+                frac = (1.0 - x ** n_exp) ** (1.0 / n_exp)
             cap = float(accel_full_throttle(speed)) * max(frac, p.ellipse_min_frac)
             a_des = min(a_des, cap)
         if p.tc_beta0 > 0 and a_des > p.tc_amin and abs(beta_deg) > p.tc_beta0:
@@ -300,6 +403,12 @@ class RacingController:
             a_des = min(a_des, max(p.tc_amin, float(accel_full_throttle(speed)) * frac))
         throttle, brake = long_inverse(speed, a_des)
         throttle = float(np.clip(throttle, 0.0, 1.0))
+        if p.throttle_snap > 0 and throttle >= p.throttle_snap:
+            throttle = 1.0
+        if p.snap_v > 0 and speed >= p.snap_v and a_des > p.snap_a and abs(beta_deg) <= 3.0:
+            ia = self.point_ahead(idx, speed * p.snap_preview_s)
+            if speed * speed * max(abs(self.kappa[idx]), abs(self.kappa[ia])) <= p.snap_alat:
+                throttle = 1.0
         brake = float(np.clip(brake, 0.0, 1.0))
         reverse = 0
         if self._launch_left and speed < 0.5:
@@ -308,6 +417,13 @@ class RacingController:
             throttle, brake = 1.0, 0.0
         elif self._launch_left and speed >= 0.5:
             self._launch_left = 0
+        hand_brake = int(p.hb_min_brake > 0 and brake >= p.hb_min_brake and abs(steer) <= p.hb_max_steer
+                         and speed >= p.hb_min_speed
+                         and self.env_scale is not None and self.env_scale[idx] > 1.0)   # only on boosted approaches
+        if p.hbt_s1 > p.hbt_s0 and p.hbt_s0 <= idx < p.hbt_s1 and speed >= p.hbt_min_speed:
+            hand_brake = 1
         info = dict(idx=idx, v_tgt=v_tgt, cte=self.cross_track_error(pos, idx), lookahead=L_la, reverse=reverse,
-                    a_req=a_req, a_des=a_des, beta=beta_deg)
+                    hand_brake=hand_brake,
+                    a_req=a_req, a_des=a_des, beta=beta_deg, a_meas=a_meas, a_residual=a_residual,
+                    a_pre_limits=a_pre_limits, v_env=v_env)
         return throttle, steer, brake, info

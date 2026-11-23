@@ -152,8 +152,9 @@ def corner_scale_array(kappa, scales, blend=30, regions=None):
 
 
 def speed_profile(kappa, ds, p: VehicleParams, n_laps_wrap=2, a_lat_arr=None, e_arr=None,
-                  cap_offsets=None):
-    """Closed-loop forward/backward pass with optional per-station cap offsets in m/s."""
+                  cap_offsets=None, brake_arr=None):
+    """Closed-loop forward/backward pass with optional per-station cap offsets in m/s.
+    brake_arr: optional per-station multiplier on the braking deceleration (per-corner brake points)."""
     N = len(kappa)
     alat = np.full(N, p.a_lat_max) if a_lat_arr is None else np.asarray(a_lat_arr, dtype=float)
     v_lim = np.minimum(np.sqrt(alat / np.maximum(np.abs(kappa), 1e-6)), p.v_max)
@@ -181,6 +182,8 @@ def speed_profile(kappa, ds, p: VehicleParams, n_laps_wrap=2, a_lat_arr=None, e_
             j = (i - 1) % N
             e = e_arr[i]
             avail = p.a_brake(v[i]) * (1 - lat_frac(v[i], kappa[i], i) ** e) ** (1 / e)
+            if brake_arr is not None:
+                avail *= brake_arr[i]
             v[j] = min(v[j], np.sqrt(v[i] ** 2 + 2 * avail * ds[j]))
     return v
 

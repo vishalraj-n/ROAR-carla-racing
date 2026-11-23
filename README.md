@@ -69,7 +69,7 @@ python roar_racing/analyze.py runs/test.npz --plot      # lap splits, tracking, 
 scripts/sim_pool.sh stop
 ```
 
-## Pipeline (current submission: 318.5–318.75 s; summer-2026 winner 319.65 s)
+## Pipeline (current submission: ~315.0–315.1 s clean, line `runs/lines/bo14_kb40.npz`; summer-2026 winner 319.65 s)
 1. `roar_racing/vehicle_model.py`: measured accel(v, throttle), coasting and full-brake tables (v2, 2026-11-18:
    long windows after the 0.06 s + 0.16 s actuator response; `brake_map.py --throttle-map / --brake-curve`).
 2. `roar_racing/crash_atlas.py` -> `runs/crash_atlas.npz`: empirical crash map from every logged run;
@@ -91,8 +91,54 @@ scripts/sim_pool.sh stop
    `splice_line.py` splices them into the base line where they help (see `provenance.json`). Corner regions stay
    pinned to `cm135_190_30` via `vp.regions_src` / `tune.py --regions-src` so the tuned `cs<i>` stay on their corner.
    `section_times.py` gives per-corner section times (~0.05 s noise vs ~0.15 s on the 3-lap total).
-8. Analysis: `compare_runs.py a.npz b.npz` (metre-by-metre time delta), `slip_report.py` (slip/scrub),
+8. `roar_racing/corner_bo.py`: per-section Bayesian optimisation judged in the sim (2026-11-22, 318.6 -> 316.3 s).
+   The lap is split into 6 sections (the hairpin shares one with the main straight, where its exit speed pays off).
+   Every race perturbs all sections at once; each section has its own Optuna study scored only by that section's
+   time, so one race feeds all 6 studies. Per corner: apex shift along the track (`shift`), entry/exit lateral
+   bumps (inward only: the line already sits on the margins), grip scale (`cs`), braking-decel scale on the
+   approach (`brk`, retime `corner_brakes`), and a per-section throttle-cap scale (`ell`, stored as `ell_scale` in
+   the line file and read by the controller). `--report` / `--build` assemble the top-5 mean per section; `--src`
+   and `--vp` continue from a previous round. Stop it with `scripts/stop_bo.sh`. Rounds bo3 -> bo4 -> bo5 gave
+   316.5 s; global `ellipse_alat` x1.15 then 316.3 s (12/12 clean under actuator noise). Further rounds converged.
+   Always noise-test a candidate: bo4 ran 317.15 s clean but crashed in 3/4 noisy races.
+9. Controller structure found on 2026-11-22/23 (316.3 -> ~314.9 s; all live in `controller.py`, per-station arrays
+   live in `racing_line.npz` and are loaded by `submission.py`):
+   * throttle-cap SHAPE: frac = (1 - (a_lat/ell)^n)^(1/n) with n = 4 (`ellipse_exp`, per-station `ell_exp` array:
+     2 in section 4, where 4 crashed under noise) and `ellipse_preview_s` 0.3 (the cap reads curvature 0.3 s
+     ahead). Throttle 0.98 instead of 1.0 costs ~20 % of the acceleration at speed (huge engine braking), so a
+     squarer cap that only bites near the grip limit pays: -0.5 s.
+   * slip countersteer: `beta_k` -0.25, delta += beta_k * body slip (rad), scaled per station by `bk_scale`
+     (0.4 in the hairpin/main-straight section). NEGATIVE = steer further into the turn while sliding; it keeps
+     the drifting car closer to the line (cross-track error 1.33 -> 0.97 m in corner 4). Positive crashes at once.
+   * learned linear steering residual: per-station weights `w_r`, `w_e1`, `w_e2` (yaw-rate error, lateral error,
+     heading error), learned by CMA-ES on section times (`corner_bo.py --res ... --only wr we wh bk`).
+   * hand brake on boosted straight approaches (`hb_min_brake`, per-corner `hb_boost` in retime -> `env_scale`):
+     +20-27 % straight-line decel, but only ~0.03 s per corner, not in the current submission.
+   `corner_bo.py --sampler cma --micro` refines everything per section with CMA-ES; every race gets tiny random
+   action noise so chaos-crashes are penalised. `--bk/--xp/--res/--hb` add the per-section knobs above, `--build`
+   writes the line plus its `.vp.json` (always pass that as `--vp` when continuing from a built line).
+10. Robustness protocol (the sim is NOT bit-deterministic: identical actions diverge after ~35 s):
+   `roar_racing/batch_eval.py batch.json --rep 4 --micro 16 --noise 16` = clean runs, tiny action noise
+   (0.002: models the sim's own chaos, must be 0 crashes) and standard noise (0.01 steer / 0.03 throttle: stress,
+   must not be worse than the current entry). BO winners often pass micro and fail stress (one round: 7/16
+   crashes) -> keep only the sections that pass (see `provenance.json`). `variants.py` builds line variants.
+   `corner_clear.py` = fence clearance of the car's corners (a 20 deg slide swings the rear out ~1.3 m further
+   than the centre-based clearance shows; the Lesmo-1 exit, station ~1416, is the stress-crash spot).
+   Sims crash inside UE4 after 1-2 h: `scripts/sim_watchdog.py 2000 2010 2020 2030 &` restarts them.
+11. Analysis: `compare_runs.py a.npz b.npz` (metre-by-metre time delta), `slip_report.py` (slip/scrub),
    `evaluate.py --comp-dir DIR` runs any submission folder (e.g. `refs/run_micah`, the 319.65 s winner).
+12. Tried on 2026-11-23 and rejected (opt-in controller params, all off by default): full throttle on straights
+   (`snap_v`; top speed ~71.5 m/s is a hard cap), countersteer dead-band / quadratic / tanh saturation / slip-rate
+   damping (`beta_dead`, `beta_k2`, `beta_sat`, `beta_kd`), hand-brake turn at the hairpin (`hbt_s0/s1`), BO under
+   mid-level noise (robust under stress but 1.5 s slower clean), min-curvature line on the long right-hand curve
+   after the hairpin (stations 40-360 already near minimum curvature). corner_bo extras: `--capk/--capx`
+   (per-corner entry/exit throttle-cap knots ce/cx/ee/ex) and `--cs-range/--brk-range` (wider corner speed /
+   braking search). Also flat: per-corner cap knots (bo17), a further full CMA round (bo18: top-5 crashed 2/4
+   clean), later braking with a lower apex target (crashes/overshoots), `env_brake_frac` 0.91-0.955.
+   Kept: an outward 0.4 m line bump at station 255 (`_bumps [[255, 40, 0.4]]`), where the fence juts in and
+   both stress-noise crashes happened: car-corner clearance 0.08 -> 0.44 m for ~0.03 s.
+   Known residual risk: corner 4 (station ~700) runs at 24-34 deg peak body slip on normal laps; one micro-noise
+   run in ~66 spun there (slip 15 -> 64 deg at full throttle). Softer entry cap there did not reduce the slip.
 
 ## Bounded acceleration residual experiment
 
