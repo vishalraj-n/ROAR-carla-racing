@@ -61,16 +61,36 @@ def make_logged_solution(log, param_overrides):
                     setattr(self.controller.p, k, v)
 
         async def step(self):
-            ns = param_overrides.get("_noise")
-            if ns:
+            ns = param_overrides.get("_noise") or {}
+            kick = param_overrides.get("_kick")
+            if ns or kick:
                 # robustness test: perturb the applied action (after the controller computed it)
                 if not hasattr(self, "_rng"):
                     self._rng = np.random.default_rng(int(ns.get("seed", 0)))
+                    # disturbance test: add kick["steer"] for kick["ticks"] ticks once the car reaches station
+                    # kick["idx"] on each lap listed in kick["laps"] (lap 0 = first lap)
+                    self._k_lap, self._k_prev, self._k_left, self._k_done = 0, -1, 0, set()
                 orig_apply = self.vehicle.apply_action
 
                 async def noisy_apply(ctrl):
                     c2 = dict(ctrl)
-                    c2["steer"] = float(np.clip(c2["steer"] + self._rng.normal(0, ns.get("steer", 0.0)), -1, 1))
+                    ds = 0.0
+                    if kick:
+                        idx = int((getattr(self, "last_info", None) or {}).get("idx", -1))
+                        if idx >= 0:
+                            if self._k_prev - idx > 1000:
+                                self._k_lap += 1
+                            self._k_prev = idx
+                            if (self._k_lap in kick.get("laps", [0, 1, 2]) and self._k_lap not in self._k_done
+                                    and 0 <= idx - kick["idx"] < 20):
+                                self._k_done.add(self._k_lap)
+                                self._k_left = int(kick.get("ticks", 3))
+                        if self._k_left > 0:
+                            self._k_left -= 1
+                            ds = float(kick.get("steer", 0.0))
+                            if kick.get("hb"):     # hand-brake tap: rear wheels lock -> induced oversteer
+                                c2["hand_brake"] = 1.0
+                    c2["steer"] = float(np.clip(c2["steer"] + ds + self._rng.normal(0, ns.get("steer", 0.0)), -1, 1))
                     c2["throttle"] = float(np.clip(c2["throttle"] + self._rng.normal(0, ns.get("throttle", 0.0)), 0, 1))
                     return await orig_apply(c2)
                 self.vehicle.apply_action = noisy_apply

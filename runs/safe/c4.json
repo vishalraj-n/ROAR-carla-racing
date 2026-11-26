@@ -1,0 +1,31 @@
+[
+ {
+  "_tag": "base",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c4_lines/base.npz"
+ },
+ {
+  "_tag": "A_apex",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c4_lines/A_apex.npz"
+ },
+ {
+  "_tag": "B_tc",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c4_lines/B_tc.npz",
+  "tc_beta0": 28,
+  "tc_gain": 0.05,
+  "tc_amin": 0.0
+ },
+ {
+  "_tag": "C_apex_tc",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c4_lines/C_apex_tc.npz",
+  "tc_beta0": 28,
+  "tc_gain": 0.05,
+  "tc_amin": 0.0
+ },
+ {
+  "_tag": "D_apex_tc_cs97",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c4_lines/D_apex_tc_cs97.npz",
+  "tc_beta0": 28,
+  "tc_gain": 0.05,
+  "tc_amin": 0.0
+ }
+]

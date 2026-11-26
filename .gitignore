@@ -29,3 +29,8 @@ runs/install_test.npz
 # experiment logs / optuna storage (large, local only)
 runs/p31*/
 runs/*.db
+# disturbance-test batches: keep configs/results, not race logs or variant lines
+runs/safe/*_logs/
+runs/safe/*_lines/
+runs/safe/*.log
+runs/safe/folder_check_*

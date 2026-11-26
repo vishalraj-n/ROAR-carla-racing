@@ -7,7 +7,8 @@ scored on simulated time; final submission due 2026-12-11).
 | Path | What |
 |---|---|
 | `ROAR_PY/` | official ROAR_PY (git submodule, unmodified, installed editable) |
-| `ROAR_Competition/` | official starter kit (vendored); **our submission is `competition_code/`** |
+| `ROAR_Competition/` | official starter kit (vendored); **our submission is `competition_code/`** (fastest, ~315.0 s) |
+| `ROAR_Competition/competition_code_safe/` | safe version, ~315.45 s, zero crashes in testing (same code and params, different line) |
 | `carla/Monza/` | Windows Monza build, run under Wine |
 | `roar_racing/` | our tooling: racing line, controller, sysid, evaluation, tuning |
 | `runs/` | sysid data, margins, key race logs, submission backups; `runs/lines/` holds only the lines the final submission is built from |
@@ -20,7 +21,7 @@ git clone --recurse-submodules https://github.com/vishalraj-n/carla-racing.git
 cd carla-racing
 ./setup/install_linux.sh
 ```
-It installs everything and finishes with a 3-lap test race (prints the race time, ~318.6 s). It is safe to re-run
+It installs everything and finishes with a 3-lap test race (prints the race time, ~315.0 s). It is safe to re-run
 (finished steps are skipped). What it does:
 
 | Step | What | Where |
@@ -64,12 +65,24 @@ The `scripts/*.sh` helpers are bash (use Git Bash or WSL); the Python tools work
 ```bash
 source env.sh                       # ALWAYS: isolates from the ROS2 PYTHONPATH, activates .venv (py3.8)
 scripts/sim_pool.sh 6               # 6 headless servers on ports 2000,2010,...,2050
-python roar_racing/evaluate.py --log runs/test.npz      # one race with the current submission
+python roar_racing/evaluate.py --log runs/test.npz      # one race with the fastest submission (~315.0 s)
+python roar_racing/evaluate.py --comp-dir ROAR_Competition/competition_code_safe --log runs/test_safe.npz  # safe one (~315.45 s)
 python roar_racing/analyze.py runs/test.npz --plot      # lap splits, tracking, fence clearance
 scripts/sim_pool.sh stop
 ```
 
-## Pipeline (current submission: ~315.0–315.1 s clean, line `runs/lines/bo14_kb40.npz`; summer-2026 winner 319.65 s)
+## Two submissions
+| Folder | Time (clean) | Crashes in testing | Line |
+|---|---|---|---|
+| `ROAR_Competition/competition_code/` (fastest) | ~315.0–315.1 s | tiny noise 1/66 (corner-4 spin), standard noise 0/44 | `runs/lines/bo14_kb40.npz` |
+| `ROAR_Competition/competition_code_safe/` (safe) | ~315.45 s | tiny noise 0/60, standard noise 0/30, 6-tick hand-brake tap at every drift corner 0/14 | `runs/lines/safe_a4.npz` |
+
+Same controller code and `controller_params.json`; the safe line keeps more room to the inside fence at the
+corner-4 and corner-5 apexes (step 13). A crash sends the car back to the start (100+ s), so the safe version
+is the recommended entry unless a rival is within ~0.5 s. To submit it, use the contents of
+`competition_code_safe/` as `competition_code/`. Summer-2026 winner: 319.65 s.
+
+## Pipeline (fastest submission: ~315.0–315.1 s clean, line `runs/lines/bo14_kb40.npz`)
 1. `roar_racing/vehicle_model.py`: measured accel(v, throttle), coasting and full-brake tables (v2, 2026-11-18:
    long windows after the 0.06 s + 0.16 s actuator response; `brake_map.py --throttle-map / --brake-curve`).
 2. `roar_racing/crash_atlas.py` -> `runs/crash_atlas.npz`: empirical crash map from every logged run;
@@ -139,6 +152,19 @@ scripts/sim_pool.sh stop
    both stress-noise crashes happened: car-corner clearance 0.08 -> 0.44 m for ~0.03 s.
    Known residual risk: corner 4 (station ~700) runs at 24-34 deg peak body slip on normal laps; one micro-noise
    run in ~66 spun there (slip 15 -> 64 deg at full throttle). Softer entry cap there did not reduce the slip.
+13. Safe version (2026-11-26), `ROAR_Competition/competition_code_safe/`, line `runs/lines/safe_a4.npz`.
+   Disturbance test instead of waiting for rare crashes: `evaluate.py` override `"_kick": {"idx": S, "ticks": N,
+   "hb": 1, "laps": [0, 1, 2]}` holds the hand brake for N control ticks when the car reaches station S on each
+   lap (induced oversteer, like the real corner-4 spin); `"steer": x` adds a steering kick instead. Batches in
+   `runs/safe/`. Findings: the fast line crashes 5/6 with a 4-tick tap at corner 4 (station 690) and survives it
+   at the other drift corners. The crash is the car's front inside corner hitting the INSIDE fence at the apex
+   (station 719, line 1.28 m from the fence; a 30+ deg over-rotation swings that corner ~2 m sideways), not
+   the slide itself: traction control above 28-33 deg did not help, moving the line off the fence did.
+   Safe line = fast line + `_bumps [[716, 30, 0.5], [894, 26, 0.3]]` (corner 4 apex 1.28 -> 1.77 m,
+   corner 5 apex 1.36 -> 1.65 m; keep the bump clear of the line's opposite-side limit or the clip makes a
+   kink and the retime slows the corner, as [894, 30, 0.5] did, +1.8 s). Result: 315.46 s clean, tiny noise
+   0/60 crashes (mean 315.59), standard noise 0/30, 6-tick tap at all 7 drift corners 0/14.
+   An 8-tick tap still crashes corners 4, 5, Lesmo and 7, so "zero crashes" means a much larger margin, not a proof.
 
 ## Bounded acceleration residual experiment
 

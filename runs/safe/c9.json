@@ -1,0 +1,170 @@
+[
+ {
+  "_tag": "base",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/bo14_kb40.npz"
+ },
+ {
+  "_tag": "base",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/bo14_kb40.npz"
+ },
+ {
+  "_tag": "base",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/bo14_kb40.npz"
+ },
+ {
+  "_tag": "base",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/bo14_kb40.npz"
+ },
+ {
+  "_tag": "base",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/bo14_kb40.npz"
+ },
+ {
+  "_tag": "base",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/bo14_kb40.npz"
+ },
+ {
+  "_tag": "A3",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz"
+ },
+ {
+  "_tag": "A3",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz"
+ },
+ {
+  "_tag": "A3",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz"
+ },
+ {
+  "_tag": "A3",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz"
+ },
+ {
+  "_tag": "A3",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz"
+ },
+ {
+  "_tag": "A3",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz"
+ },
+ {
+  "_tag": "A3_hb6@690",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz",
+  "_kick": {
+   "idx": 690,
+   "ticks": 6,
+   "steer": 0.0,
+   "hb": 1,
+   "laps": [
+    0,
+    1,
+    2
+   ]
+  },
+  "_noise": {
+   "seed": 2700,
+   "steer": 0.002,
+   "throttle": 0.002
+  }
+ },
+ {
+  "_tag": "A3_hb6@690",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz",
+  "_kick": {
+   "idx": 690,
+   "ticks": 6,
+   "steer": 0.0,
+   "hb": 1,
+   "laps": [
+    0,
+    1,
+    2
+   ]
+  },
+  "_noise": {
+   "seed": 2701,
+   "steer": 0.002,
+   "throttle": 0.002
+  }
+ },
+ {
+  "_tag": "A3_hb6@690",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz",
+  "_kick": {
+   "idx": 690,
+   "ticks": 6,
+   "steer": 0.0,
+   "hb": 1,
+   "laps": [
+    0,
+    1,
+    2
+   ]
+  },
+  "_noise": {
+   "seed": 2702,
+   "steer": 0.002,
+   "throttle": 0.002
+  }
+ },
+ {
+  "_tag": "A3_hb6@874",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz",
+  "_kick": {
+   "idx": 874,
+   "ticks": 6,
+   "steer": 0.0,
+   "hb": 1,
+   "laps": [
+    0,
+    1,
+    2
+   ]
+  },
+  "_noise": {
+   "seed": 2700,
+   "steer": 0.002,
+   "throttle": 0.002
+  }
+ },
+ {
+  "_tag": "A3_hb6@874",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz",
+  "_kick": {
+   "idx": 874,
+   "ticks": 6,
+   "steer": 0.0,
+   "hb": 1,
+   "laps": [
+    0,
+    1,
+    2
+   ]
+  },
+  "_noise": {
+   "seed": 2701,
+   "steer": 0.002,
+   "throttle": 0.002
+  }
+ },
+ {
+  "_tag": "A3_hb6@874",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/safe/c9v_lines/A3.npz",
+  "_kick": {
+   "idx": 874,
+   "ticks": 6,
+   "steer": 0.0,
+   "hb": 1,
+   "laps": [
+    0,
+    1,
+    2
+   ]
+  },
+  "_noise": {
+   "seed": 2702,
+   "steer": 0.002,
+   "throttle": 0.002
+  }
+ }
+]
