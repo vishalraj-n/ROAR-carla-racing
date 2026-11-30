@@ -1,0 +1,6 @@
+{"arm": "rl", "i": 0, "noisy": false, "t": 315.05, "respawns": 0, "min_clear": 1.145, "err": null, "when": 1796005642.6847405}
+{"arm": "rl", "i": 0, "noisy": true, "t": 315.7, "respawns": 0, "min_clear": 1.139, "err": null, "when": 1796005700.473941}
+{"arm": "rl", "i": 1, "noisy": false, "t": 315.05, "respawns": 0, "min_clear": 1.123, "err": null, "when": 1796005768.7003553}
+{"arm": "rl", "i": 1, "noisy": true, "t": 315.05, "respawns": 0, "min_clear": 1.142, "err": null, "when": 1796005836.74055}
+{"arm": "rl", "i": 2, "noisy": false, "t": 314.9, "respawns": 0, "min_clear": 1.133, "err": null, "when": 1796005909.1280963}
+{"arm": "rl", "i": 2, "noisy": true, "t": 315.0, "respawns": 0, "min_clear": 1.142, "err": null, "when": 1796005980.0954142}

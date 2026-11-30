@@ -1,0 +1,25 @@
+{
+ "run": "runs/rl/sac1",
+ "ports": [
+  2000,
+  2010,
+  2020
+ ],
+ "steps": 6000000,
+ "save_every": 100000,
+ "resume": null,
+ "lr": 0.0003,
+ "gamma": 0.99,
+ "batch": 256,
+ "grad_steps": 1,
+ "learning_starts": 20000,
+ "net": [
+  256,
+  256
+ ],
+ "crash_penalty": 300.0,
+ "episode_steps": 1000,
+ "overrides": "{}",
+ "threads": 2,
+ "seed": 0
+}

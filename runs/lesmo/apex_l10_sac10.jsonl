@@ -1,0 +1,16 @@
+{"arm": "rl", "i": 0, "noisy": false, "t": 314.85, "respawns": 0, "min_clear": 1.133, "err": null, "when": 1796011945.6768785}
+{"arm": "normal", "i": 0, "noisy": false, "t": 315.5, "respawns": 0, "min_clear": 1.137, "err": null, "when": 1796011966.353126}
+{"arm": "rl", "i": 0, "noisy": true, "t": 315.2, "respawns": 0, "min_clear": 1.146, "err": null, "when": 1796012012.4803011}
+{"arm": "normal", "i": 0, "noisy": true, "t": 315.35, "respawns": 0, "min_clear": 1.133, "err": null, "when": 1796012037.4595835}
+{"arm": "rl", "i": 1, "noisy": false, "t": 315.2, "respawns": 0, "min_clear": 1.148, "err": null, "when": 1796012090.3530793}
+{"arm": "normal", "i": 1, "noisy": false, "t": 315.25, "respawns": 0, "min_clear": 1.137, "err": null, "when": 1796012114.4503593}
+{"arm": "rl", "i": 1, "noisy": true, "t": 315.2, "respawns": 0, "min_clear": 1.138, "err": null, "when": 1796012170.2683172}
+{"arm": "normal", "i": 1, "noisy": true, "t": 315.4, "respawns": 0, "min_clear": 1.145, "err": null, "when": 1796012194.2218046}
+{"arm": "rl", "i": 2, "noisy": false, "t": 314.9, "respawns": 0, "min_clear": 1.143, "err": null, "when": 1796012247.303052}
+{"arm": "normal", "i": 2, "noisy": false, "t": 315.25, "respawns": 0, "min_clear": 1.138, "err": null, "when": 1796012271.1697464}
+{"arm": "rl", "i": 2, "noisy": true, "t": 315.2, "respawns": 0, "min_clear": 1.147, "err": null, "when": 1796012330.1209815}
+{"arm": "normal", "i": 2, "noisy": true, "t": 315.4, "respawns": 0, "min_clear": 1.144, "err": null, "when": 1796012354.0261784}
+{"arm": "rl", "i": 3, "noisy": false, "t": 314.9, "respawns": 0, "min_clear": 1.138, "err": null, "when": 1796012407.6941295}
+{"arm": "normal", "i": 3, "noisy": false, "t": 315.25, "respawns": 0, "min_clear": 1.137, "err": null, "when": 1796012431.3173666}
+{"arm": "rl", "i": 3, "noisy": true, "t": 315.3, "respawns": 0, "min_clear": 1.134, "err": null, "when": 1796012482.2366238}
+{"arm": "normal", "i": 3, "noisy": true, "t": 315.5, "respawns": 0, "min_clear": 1.147, "err": null, "when": 1796012506.617818}

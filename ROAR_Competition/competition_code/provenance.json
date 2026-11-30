@@ -70,7 +70,7 @@
     0.9624658697241368,
     1.119180148767126
    ],
-   "regions_src": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/cm135_190_30.npz",
+   "regions_src": "runs/lines/cm135_190_30.npz",
    "corner_brakes": {
     "3": 1.038338985616116,
     "4": 0.9297384083931908,
@@ -135,7 +135,7 @@
      0.9563931655860053,
      1.119180148767126
     ],
-    "regions_src": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/cm135_190_30.npz",
+    "regions_src": "runs/lines/cm135_190_30.npz",
     "corner_brakes": {
      "3": 1.0390142744961155,
      "4": 0.9297384083931908,
@@ -208,7 +208,7 @@
       0.9563931655860053,
       1.119180148767126
      ],
-     "regions_src": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/cm135_190_30.npz",
+     "regions_src": "runs/lines/cm135_190_30.npz",
      "corner_brakes": {
       "3": 1.0390142744961155,
       "4": 0.9297384083931908,
@@ -238,7 +238,7 @@
        0.9639985801504476,
        1.119180148767126
       ],
-      "regions_src": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/cm135_190_30.npz",
+      "regions_src": "runs/lines/cm135_190_30.npz",
       "corner_brakes": {
        "3": 1.0356633804535578,
        "4": 0.9606950543017694,
@@ -268,7 +268,7 @@
         0.9639985801504476,
         1.119180148767126
        ],
-       "regions_src": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/cm135_190_30.npz",
+       "regions_src": "runs/lines/cm135_190_30.npz",
        "corner_brakes": {
         "3": 1.0356633804535578,
         "4": 0.9606950543017694,
@@ -298,7 +298,7 @@
          0.9639985801504476,
          1.119180148767126
         ],
-        "regions_src": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/cm135_190_30.npz",
+        "regions_src": "runs/lines/cm135_190_30.npz",
         "corner_brakes": {
          "3": 1.0356633804535578,
          "4": 0.9606950543017694,
@@ -446,7 +446,7 @@
         "line": "sp_t12: cm135_190_30 with scrub-aware min-time lines spliced in (roar_racing/splice_line.py): cms_0.5 at 60-348, 652-853, 1940-2249; cms_0.75 at hairpin 2710-29; cmsb_0.35 (extra crash-spot margins) at 1362-1940 and 80-150; corner 7 (s~4000) speed scale x0.94 after a per-corner coordinate sweep",
         "cfg": {
          "retime": {
-          "src": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/sp_t12.npz",
+          "src": "runs/lines/sp_t12.npz",
           "vp": {
            "a_lat_max": 35.143,
            "brake_scale": 0.919,
@@ -462,7 +462,7 @@
             0.999,
             1.203
            ],
-           "regions_src": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/cm135_190_30.npz"
+           "regions_src": "runs/lines/cm135_190_30.npz"
           }
          },
          "lat_mode": "lqr",

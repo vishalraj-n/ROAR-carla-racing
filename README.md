@@ -7,7 +7,7 @@ scored on simulated time; final submission due 2026-12-11).
 | Path | What |
 |---|---|
 | `ROAR_PY/` | official ROAR_PY (git submodule, unmodified, installed editable) |
-| `ROAR_Competition/` | official starter kit (vendored); **our submission is `competition_code/`** (fastest, ~315.0 s) |
+| `ROAR_Competition/` | official starter kit (vendored); `competition_code/` = fastest non-RL entry (~315.0 s); **recommended entry: `competition_code_apex_rl/`** (~314.5 s, see Submissions) |
 | `ROAR_Competition/competition_code_safe/` | safe version, ~315.45 s, zero crashes in testing (same code and params, different line) |
 | `carla/Monza/` | Windows Monza build, run under Wine |
 | `roar_racing/` | our tooling: racing line, controller, sysid, evaluation, tuning |
@@ -71,16 +71,19 @@ python roar_racing/analyze.py runs/test.npz --plot      # lap splits, tracking, 
 scripts/sim_pool.sh stop
 ```
 
-## Two submissions
+## Submissions
 | Folder | Time (clean) | Crashes in testing | Line |
 |---|---|---|---|
-| `ROAR_Competition/competition_code/` (fastest) | ~315.0–315.1 s | tiny noise 1/66 (corner-4 spin), standard noise 0/44 | `runs/lines/bo14_kb40.npz` |
-| `ROAR_Competition/competition_code_safe/` (safe) | ~315.45 s | tiny noise 0/60, standard noise 0/30, 6-tick hand-brake tap at every drift corner 0/14 | `runs/lines/safe_a4.npz` |
+| **`ROAR_Competition/competition_code_apex_rl/` (recommended, RL)** | **314.50–314.65 s** | **tiny noise 0/60 (+42 earlier), standard noise 0/40, corner-4 hand-brake taps 0/6** | `runs/lines/a_apex.npz` + learned residual (soup14) |
+| `ROAR_Competition/competition_code_apex_rl_l10/` (RL + Lesmo bump) | ~314.60 s | tiny noise 0/60, standard noise 0/40 | `runs/lines/a_apex_l10.npz` + soup14 |
+| `ROAR_Competition/competition_code/` (no RL, fastest line) | ~315.0–315.1 s | tiny noise 1/66 (corner-4 spin), standard noise 0/44 | `runs/lines/bo14_kb40.npz` |
+| `ROAR_Competition/competition_code_safe/` (no RL, safe line) | ~315.45 s | tiny noise 0/60, standard noise 0/30, 6-tick hand-brake tap at every drift corner 0/14 | `runs/lines/safe_a4.npz` |
 
-Same controller code and `controller_params.json`; the safe line keeps more room to the inside fence at the
-corner-4 and corner-5 apexes (step 13). A crash sends the car back to the start (100+ s), so the safe version
-is the recommended entry unless a rival is within ~0.5 s. To submit it, use the contents of
-`competition_code_safe/` as `competition_code/`. Summer-2026 winner: 319.65 s.
+The RL entries are the safe folder's controller with the A_apex line (fast line + the corner-4 apex bump) and a
+small learned residual (SAC policy run as numpy, 31 inputs, acts only from the hairpin to corner 4; see
+"Learning-based residual" below). The safe line keeps more room to the inside fence at the corner-4 and corner-5
+apexes (step 13). A crash sends the car back to the start (100+ s). To submit a folder, use its contents as
+`competition_code/`. Summer-2026 winner: 319.65 s.
 
 ## Pipeline (fastest submission: ~315.0–315.1 s clean, line `runs/lines/bo14_kb40.npz`)
 1. `roar_racing/vehicle_model.py`: measured accel(v, throttle), coasting and full-brake tables (v2, 2026-11-18:
@@ -165,6 +168,210 @@ is the recommended entry unless a rival is within ~0.5 s. To submit it, use the 
    kink and the retime slows the corner, as [894, 30, 0.5] did, +1.8 s). Result: 315.46 s clean, tiny noise
    0/60 crashes (mean 315.59), standard noise 0/30, 6-tick tap at all 7 drift corners 0/14.
    An 8-tick tap still crashes corners 4, 5, Lesmo and 7, so "zero crashes" means a much larger margin, not a proof.
+
+## Learning-based residual (RL, in progress since 2026-11-29)
+
+SAC (Stable-Baselines3 2.4.1, PyTorch 2.4.1 CPU, Gymnasium 1.0; installed into `.venv` with
+`uv pip install --python .venv/bin/python "torch==2.4.1" --index-url https://download.pytorch.org/whl/cpu`
+and `uv pip install --python .venv/bin/python "stable-baselines3>=2.3,<2.5" "gymnasium>=0.29,<1.1"`)
+learns small corrections on top of the normal controller on the safe line:
+- Action (3 numbers in [-1, 1], low-passed by `rl_lpf` 0.7 in the controller): reference shift
+  `rl_off_m` x a0 (m, left +), target-speed scale `1 + rl_v x a1`, throttle-cap scale
+  `exp(rl_cap x a2)` (sac4: 0.25 m, 0.015, 0 = off). All zero = the normal controller, bit for bit. An optional
+  station mask (`--mask`, `controller.station_mask`) scales the action to zero outside chosen stations.
+- Observation (31 floats, `RacingController.rl_features`, computed by the controller itself so training and
+  the submission see the same numbers): speed, lateral velocity, yaw rate, slip, cross-track and heading
+  error, distance to both fences, curvature and planned-speed preview over the next 3 s, last commands,
+  last action, measured acceleration.
+- Reward per tick: (normal controller's time for the distance just covered - 0.05 s) x 100, from
+  `runs/rl/tbase_safe_a4.npz` (60 flying laps, 103.28 +- 0.05 s). Collision (impulse > 100) or spin:
+  `--crash-penalty` and a respawn at the start; the normal controller drives to station 300 before the policy
+  takes over. A dead sim is relaunched by the env (UE4 GC crash); the env ticks before cleaning up leftover
+  cars (a synchronous server shows an empty actor list until it ticks, so killed runs left parked cars).
+  Other lines: `--line L.npz --timebase T.npz`, the timebase built from normal races on that line with
+  `python roar_racing/rl_env.py timebase <logs> --line L.npz --out T.npz`. Training disturbances:
+  `--disturb '{"p": 0.5, "ticks": [2, 6], "ranges": [[2620, 2807], [0, 520]], "noise": 0.002}'`.
+- `roar_racing/rl_env.py` (env; `check` = zero action reproduces normal laps: 103.18-103.21 s),
+  `rl_train.py` (SAC on N sims, checkpoints + `actor_N.npz` every 100k steps), `rl_watch.py` (races every new
+  checkpoint in full official-style races on a spare sim -> `<run>/eval.jsonl`). The exported actor runs in
+  numpy (`controller.NumpyPolicy`, no PyTorch needed in the submission); `evaluate.py` override
+  `"_rl_policy": "path/actor_N.npz"`.
+
+```bash
+python roar_racing/rl_train.py --run runs/rl/sac4 --ports 2000 2010 2020 --steps 6000000 --threads 2 --sde \
+  --log-std-init -3 --crash-penalty 200 --learning-starts 10000 \
+  --overrides '{"rl_off_m": 0.25, "rl_v": 0.015, "rl_cap": 0.0}' --mask '[[2660, 795]]'
+python roar_racing/rl_watch.py runs/rl/sac4 --port 2030          # races every checkpoint (same mask)
+python roar_racing/rl_compare.py runs/rl/sac4/actor_300000.npz --n 6 --port 2030   # paired vs normal
+python roar_racing/make_rl_submission.py runs/rl/sac4/actor_300000.npz   # -> ROAR_Competition/competition_code_rl
+```
+
+Results (2026-11-29/30). Normal controller: safe line 315.35-315.55 s clean, fast line 315.0-315.1 s.
+"Paired" = `rl_compare.py`, 6 clean + 6 micro-noise races per arm with the same seeds.
+
+| run | line | change | result | training crashes |
+|---|---|---|---|---|
+| sac1 | safe | full lap, rl_off 0.5 m, rl_v 0.03, rl_cap 0.25, uniform warmup, crash -300 | 316.65-320 s | 271 in 1M steps |
+| sac2 | safe | half authority, gSDE exploration (log std -3), crash -200 | 316.4 s, spins from 400k | 56 in 500k (30 % of laps) |
+| sac3 | safe | sac2 without the throttle-cap action | 315.55 s (100k), then 316.3 | 24 in 300k |
+| **sac4** | safe | **sac3, policy only acts from the hairpin through corner 4 (`--mask [[2660, 795]]`)** | **paired 315.03 / 315.34 s (-0.43 / -0.20)** | **0 in 600k** |
+| sac5 | safe | sac4 with the mask through corner 5 (`[[2660, 1300]]`) | paired -0.21 / -0.13 s | 4 in 300k |
+| sac6 | safe | sac4 with rl_v 0.03 | paired 315.02 / 315.34 s, but drifts toward the hairpin fence (1 brush in 8 folder races) | 0 |
+| sac7 | fast | sac4 settings on the fast line (mask to corner 4) | paired +0.03 / 0.00 s (no gain) | 6 in 300k (corner 4) |
+| **sac8** | fast | **fast line, mask hairpin through corner 3 (`[[2660, 602]]`)** | **paired 314.67 / 314.91 s (-0.33 / -0.28) at 500k** | 1 in 600k |
+| sac9 | fast | sac8 from 500k + random hand-brake taps (2-6 ticks, half the laps) and action noise in training | paired 314.66 / 314.95 s at 1M, but a 4-tick tap at corner 4 crashes 3/3 (normal 1/3) | few |
+| **sac10** | A_apex | **sac4 settings + training taps on the A_apex line (fast line + corner-4 clearance bump only)** | **paired 314.77 / 315.11 s (-0.47 / -0.23) at 300k**; 500k drifts to 0.98 m from the hairpin fence | 5 in 300k (taps) |
+| sac11 | A_apex | sac10 + fence guard `rl_fence_min` 1.5 m, seed 1 | no better: 314.8-315.3 s, 400k spun at corner 4 in a clean race | 1 in 600k |
+
+- Full-lap residuals lose time in corner 5, Lesmo and corners 7-8 (stations 795-2660) and spin at the
+  Lesmo-1 exit: the normal controller already drifts at 15-30 deg body slip in every corner, so a slightly
+  later throttle or faster entry tips it over, and ~20-30 % crashed exploration laps teach the policy to be
+  slow everywhere. Restricting the policy to the hairpin, main straight and corners 3-4 removed every
+  crash and let it learn: training laps 103.12 s vs 103.28 s.
+- sac4 `actor_300000` vs normal, paired races (`rl_compare.py`, same noise seeds): clean 315.03 vs 315.45 s
+  (6/6 faster), micro noise 315.34 vs 315.54 s, 0 crashes. Hand-brake taps (`runs/rl/sac4/tap300k.json`):
+  6 ticks at stations 496/690/874/2737 0/8 crashes; 8 ticks at corner 4 (690) survives 2/2 where the normal
+  controller crashes 2/2. The built folder `competition_code_rl` races 314.95-315.05 s clean and
+  315.25-315.35 s with micro noise (4 + 4 races, 0 crashes) through its own `submission.py`.
+- Where the gain comes from (12-race section means): the safe line's normal controller is ~0.15 s/lap slower than
+  the fast line's (corners 4 and 5, where the safe line has its clearance bumps). sac4 recovers part of that and
+  gains a real ~0.03 s/lap at corner 3 and 0.02-0.04 s/lap in the hairpin section against both normal
+  controllers. No policy gains in corner 4 itself.
+- Fast line: transferring sac4 with its mask cut at corner 3 gave -0.28 s clean but one micro-noise spin at
+  corner 4 (entry 0.16 m/s faster, 0.18 m off line); cut at station 500 it kept no gain under noise. Training on
+  the fast line itself (sac8) learned to hand corner 4 over in a state the normal controller handles (peak slip
+  there 23-24 deg vs 23 normal). Tap test (2 seeds): 4-tick tap at corner 4 crashes 1/2 for both normal and
+  sac8; a 6-tick tap at corner 3 crashes 1/2 with sac8 (0/2 normal), always at corner 4 (~station 700).
+- Fence check: at the hairpin approach (stations 2702-2740) the line runs only 1.35-1.4 m (car centre) from
+  the left fence. sac4 and sac8 move the car away from it (closest 1.30-1.37 m vs 1.22 m normal); sac6 moves it
+  toward it and brushed it once in a clean race. `rl_compare.py` prints this "centre-to-fence in tight zones"
+  for every candidate.
+- Fast line, corner 4 is the limit: sac9 (trained with random hand-brake taps upstream) got robust to taps at
+  corner 3 and the hairpin, but a 4-tick tap at corner 4 crashed it 3/3 (normal fast controller 1/3), and its
+  900k checkpoint crashed one clean race there. The policy's extra speed through corner 3 uses up corner 4's
+  small margin. The A_apex line (`runs/lines/a_apex.npz`: fast line + the safe line's corner-4 bump only, normal
+  controller 315.29 s) keeps that margin: sac10 300k is 314.77 s clean (6/6 faster than normal, 315.23 s),
+  0/12 crashes, closest to the hairpin fence 1.36 m (normal 1.22 m); taps (3 seeds each) 4-tick at corners 4
+  and 5 and 6-tick at corner 3 0/9 crashes, 6-tick at corner 4 1/3 (normal 0/3). Later checkpoints got slower
+  (400k 314.88 s, 500k 315.10 s) and 500k moved the car 0.37 m toward the left fence at the hairpin approach
+  (station 2722, 0.98 m centre-to-fence), the same spot where sac6 brushed it.
+- Fence guard (controller `rl_fence_min`, default 0 = off): the policy's reference shift may not bring the
+  reference closer than `rl_fence_min` m to either fence over the next `rl_fence_look` (20) stations; where
+  the line itself is closer (hairpin approach), the policy cannot shift toward that fence at all.
+- Launch gate (controller `rl_start_idx`, default 300): training never lets the policy drive the standing start
+  (the env drives from rest to station 300 with the normal controller), but a submission used to run it from
+  the first tick. Usually harmless (start -> station 418 in 22.525 s with or without the policy), but some
+  checkpoints lost up to 0.7 s there (sac11 300k: one clean race 315.85 s, all of it in the lap-0 launch).
+  Now the policy stays off after any start or respawn until the car passes station 300 above 20 m/s.
+  `make_rl_submission.py --set '{"rl_fence_min": 1.5}'` adds controller params to a folder.
+- Candidate folders (built by `make_rl_submission.py`, not yet submitted): `competition_code_rl` = safe line +
+  sac4 300k (folder races 314.95-315.05 s clean, 315.25-315.35 s micro, 0/8 crashes; taps 0/10);
+  `competition_code_fast_rl` = fast line + sac8 500k (folder races 314.65-314.8 s clean, 314.85-314.95 s micro,
+  0/8 crashes; corner-4 tap robustness like the normal fast version, see above); `competition_code_apex_rl` =
+  A_apex line + sac10 300k + fence guard 1.5 m (folder races before the launch gate: 314.75-314.85 s clean,
+  314.95-315.15 s micro, 0/8 crashes; for a line no folder uses, the builder copies `competition_code_safe`, whose
+  controller params are identical to the fast folder's, and swaps in the line).
+- Policy races took ~3x the wall time because of numpy BLAS threads on a loaded machine (the official runner's
+  limit is in sim time, so this never mattered for the result). With `OMP_NUM_THREADS=1
+  OPENBLAS_NUM_THREADS=1` a policy race takes ~22 s like a normal one.
+- `roar_racing/folder_batch.py --dirs <folders> --micro N [--clean M] --out runs/rl/reliab/rX` races submission
+  folders through their own `submission.py` on all sims in parallel (paired seeds, interleaved, one BLAS thread),
+  and prints races / crashes (station, lap) / mean time per folder.
+- `competition_code_apex_rl_l10` = `competition_code_apex_rl` with the 0.1 m Lesmo-1 bump (now soup14, see below;
+  with sac13 250k it was +0.125 s paired: 314.75-314.80 s clean, 314.96 s micro)
+  (`runs/lines/a_apex_l10.npz`, see below), built with `make_rl_submission.py ... --line runs/lines/a_apex_l10.npz`.
+
+### Checkpoint selection through the submission folders (2026-11-30)
+
+Every checkpoint from 200k of sac8/sac9 (fast line) and sac10/sac11 (A_apex) was built as a submission folder
+(`runs/rl/cand/`, launch gate + fence guard 1.5 m) and raced with `folder_batch.py`: 2 clean + 12 micro each
+(336 races, 0 crashes), then the top six 4 clean + 30 micro more (0 crashes in 288). Paired micro-noise means
+vs sac8 500k (the `competition_code_fast_rl` policy):
+
+| checkpoint | line | clean | micro (n 42) | paired vs sac8 500k | corner-4 taps (4/6 ticks at 690, 3 seeds each) |
+|---|---|---|---|---|---|
+| sac9 1000k | fast | 314.60 s | 314.935 s | -0.067 +- 0.018 s | (earlier: 4-tick 3/3 crashes) |
+| **sac10 200k** | **A_apex** | **314.70 s** | **314.949 s** | **-0.052 +- 0.017 s** | **0/6 crashes** |
+| sac9 800k | fast | 314.65 s | 314.956 s | -0.045 s | |
+| sac9 600k | fast | 314.68 s | 314.970 s | -0.031 s | 5/6 crashes |
+| sac8 500k | fast | 314.69 s | 315.001 s | 0 | 5/6 crashes |
+| sac10 300k | A_apex | 314.75 s | 315.111 s | +0.110 s | 0/6 crashes |
+
+sac10 200k is as fast as the best fast-line policies and keeps the A_apex corner-4 margin: the fast-line
+policies crash when corner 4 is disturbed, sac10 200k barely notices a 4-tick tap (314.9-315.0 s).
+
+Fine-tuning beats retraining: sac13 = sac10 `ckpt_200000.zip` resumed with a 10x lower learning rate
+(`rl_train.py --resume ... --resume-lr 3e-5 --learning-starts 15000`, fresh data first because the 200k
+buffer was not saved), checkpoints every 50k. Every checkpoint beat sac10 200k (paired micro, 42 races each,
+0 crashes in 288): 250k -0.085 +- 0.011 s (clean 314.56 s), 300k -0.088 s, 400k -0.055 s, 450k -0.043 s
+(clean 314.51 s), 500k -0.051 s. sac12 (sac10 settings, seed 2) peaked at 315.12 s micro: seeds vary more than
+fine-tuning gains. Corner-4 taps (4/6 ticks at 690): sac13 250k/300k/450k 0/18 crashes.
+**`competition_code_apex_rl` now holds sac13 250k**: folder races 314.55-314.70 s clean, 314.83 s micro
+(0 crashes in 71 clean + micro races and 9 corner-4 taps). Earlier builds (sac10 300k, sac10 200k) are in
+`runs/rl/folder_backups/`. A 6-tick tap at corner 5 (874) crashes every A_apex policy 3/3 (the line has no
+corner-5 bump; the policy does not act there); the safe line's corner-5 bump on A_apex (`bump_line.py
+--bumps '[[894, 26, 0.3]]'`, speeds kept) survives it 3/3 but costs ~0.25 s/race (corner 5 is grip-limited,
+so keeping the speed profile does not help there). No noisy race has crashed at corner 5. Reliability of the earlier folders (`folder_batch.py`):
+apex_rl (sac10 300k), apex_rl_l10, fast_rl and rl each 0 crashes in 117 micro-noise and 60 stress-noise
+(0.01/0.03) races.
+
+### Weight averaging ("soup") of fine-tune checkpoints (2026-11-30 evening)
+
+sac14 = a second fine-tune (sac13 `ckpt_250000.zip` + its saved buffer, `--resume-lr 1e-5`). Its single
+checkpoints were a wash against sac13 250k (micro -0.06/-0.07 s but clean one 0.05 s tick slower). The
+element-wise mean of the sac14 350k/400k/450k actor weights (`runs/rl/soup14/actor_soup.npz`, README there)
+is better than any single checkpoint:
+
+| policy (folder, fence guard 1.5 m) | clean | micro (n 42) | paired vs sac13 250k | corner-4 taps |
+|---|---|---|---|---|
+| **soup14 = mean(sac14 350k, 400k, 450k)** | **314.50 x4, 314.55 x2** | **314.776 s** | **-0.095 +- 0.014 s** | **0/6** |
+| sac14 400k | 314.55-314.65 | 314.798 s | -0.074 +- 0.023 s | 0/3 |
+| sac14 350k | 314.60-314.65 | 314.813 s | -0.058 +- 0.013 s | 0/3 |
+| sac13 250k (previous entry) | 314.50-314.65 | 314.871 s | 0 | 0/9 |
+
+What did not improve on soup14 (paired micro vs soup14): more sac14 checkpoints in the mean (300k-450k)
++0.000 s; adding sac13 checkpoints +0.012 / +0.058 s; sac15 (sac14's recipe with another seed; `rl_train.py`
+now applies `--seed` on resume) single checkpoints +0.000 to +0.058 s, its soup +0.021 s, sac14+sac15 soup
++0.014 s (n 42); sac17 (sac14's recipe started from the soup14 actor, `rl_train.py --init-actor`) soup +0.054 s.
+sac16 widened the mask to `[[1872, 795]]` (adds corner 7): 0 crashes but every checkpoint 0.35-0.45 s/race
+slower (+0.21-0.25 s in the new section 1872-2660 and +0.15-0.18 s in 418-602), like corner 5 in sac5: the
+residual only pays from the hairpin to corner 4.
+
+**`competition_code_apex_rl` and `competition_code_apex_rl_l10` now hold soup14** (sac13 250k builds in
+`runs/rl/folder_backups/*_sac13_250k`). Reliability of the actual folders (`runs/rl/reliab/rs_micro`,
+`rs_stress`, paired seeds): apex_rl clean 314.50-314.65 s, 60 micro 314.788 s, 40 stress 320.518 s, 0/104
+crashes; apex_rl_l10 0/104 crashes, +0.107 +- 0.013 s micro / +0.121 s stress for the Lesmo bump.
+
+## Thin-margin spots shared by every entry (2026-11-30)
+
+A clean race of `competition_code_rl` crashed at the Lesmo-1 pinch with the normal controller driving (the
+policy is off there). Every logged race (400+, all lines, with or without RL) passes two places with only
+centimetres to spare, both on the left fence:
+- Lesmo 1, station ~1399: between its two right-hand apexes (1376, 1420) the line swings out to 1.46 m
+  (car centre) from the left fence at 56 m/s with 10-16 deg body slip; a front corner of the car passes within
+  a few cm. Same geometry on the fast, safe and A_apex lines, outside every RL mask.
+- Hairpin approach, stations 2702-2740 (straight braking zone from 61 m/s): line 1.35 m from the left fence; the
+  normal controller drifts 0.13-0.28 m toward it (one micro-noise brush). The RL policies (sac4/8/10) keep
+  1.34-1.44 m there; this only threatens the non-RL entries.
+Micro-noise crash rate of the plain safe line: 2/15 today + 0/60 on 2026-11-26 (corner-4 spin, hairpin brush).
+Clean races are often bit-identical to those of 2026-11-26 for the whole race, so nothing in the stack changed:
+the sim's nondeterminism is a random divergence event, and the tails are real.
+
+`roar_racing/bump_line.py` moves a line sideways at chosen stations and keeps its speed profile (retiming
+lowers targets the car cannot reach anyway at full throttle and costs ~3x more):
+
+| safe line, normal controller | clean | Lesmo section / lap | Lesmo corner clearance mean / worst |
+|---|---|---|---|
+| base | 315.41-315.45 s | 19.267 s | +0.02 / -0.02 m |
+| Lesmo bump 0.1 m (`[[1400, 20, -0.1]]`) | +0.1 s | +0.02-0.04 s | +0.10 / +0.06 m |
+| Lesmo bump 0.15 m | +0.18 s | +0.05 s | +0.14 / +0.10 m |
+| retimed Lesmo bump 0.1 m | +0.45 s | +0.11 s | +0.11 / +0.06 m |
+| hairpin bump 0.15 m (`[[2720, 30, -0.15]]`) | +0.1 s (noisy) | | hairpin approach +0.24 vs +0.15 m |
+
+(Corner clearance uses the fence arrays and a nominal 2.4 x 0.95 m half-box, so it reads high in absolute
+terms: the crash race measured -0.06 m. Compare variants with it, not with zero.) A_apex + sac10 300k on the
+A_apex line with the 0.1 m Lesmo bump: 314.96 s clean, 315.23 s micro (n 4), still -0.35 / -0.19 s vs normal,
+Lesmo clearance +0.12 / +0.08 m.
 
 ## Bounded acceleration residual experiment
 

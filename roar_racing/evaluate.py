@@ -36,18 +36,33 @@ def make_logged_solution(log, param_overrides):
             line_file = param_overrides.get("_line")
             brake_residual = param_overrides.get("_brake_residual")
             accel_cfg = param_overrides.get("_accel_residual")
-            if line_file or brake_residual or accel_cfg is not None:
-                if brake_residual or accel_cfg is not None:
+            rl_pol = param_overrides.get("_rl_policy")          # .npz of an exported SAC actor (rl_train.py)
+            if line_file or brake_residual or accel_cfg is not None or rl_pol:
+                params = self.controller.p
+                if brake_residual or accel_cfg is not None or rl_pol:
                     from controller import RacingController
+                    if rl_pol:                                  # the submission's params class predates rl_*
+                        from controller import ControllerParams as _CP
+                        params = _CP()
+                        for _f, _v in vars(self.controller.p).items():
+                            setattr(params, _f, _v)
                 else:
                     from racing_controller import RacingController
                 with np.load(line_file or os.path.join(COMP, "racing_line.npz")) as ln:
-                    self.controller = RacingController(ln["line"], ln["v"], ln["kappa"], self.controller.p,
+                    self.controller = RacingController(ln["line"], ln["v"], ln["kappa"], params,
                                                        ell_scale=ln["ell_scale"] if "ell_scale" in ln.files else None,
                                            env_scale=ln["env_scale"] if "env_scale" in ln.files else None)
                     for _k in ("ff_scale", "fb_scale", "ell_exp", "bk_scale", "w_r", "w_e1", "w_e2"):
                         if _k in ln.files:
                             setattr(self.controller, _k, ln[_k])
+                    if rl_pol:
+                        from controller import NumpyPolicy
+                        self.controller.alpha = ln["alpha"]
+                        self.controller.fence_l, self.controller.fence_r = ln["fence_left"], ln["fence_right"]
+                        self.controller.rl_policy = NumpyPolicy(rl_pol)
+                        if param_overrides.get("_rl_mask"):        # [[lo, hi], ...] stations where RL acts
+                            from controller import station_mask
+                            self.controller.rl_mask = station_mask(len(ln["line"]), param_overrides["_rl_mask"])
                     if brake_residual:
                         from retime import speed_offset_array
                         self.controller.brake_residual = speed_offset_array(ln["center"], brake_residual)
@@ -188,10 +203,14 @@ async def run(args):
     client = carla.Client(args.host, args.port)
     client.set_timeout(60.0)
     inst = roar_py_carla.RoarPyCarlaInstance(client)
-    inst.clean_actors_not_registered()
     world = inst.world
     world.set_control_steps(0.05, 0.005)
     world.set_asynchronous(False)
+    # a fresh client of a synchronous server sees an empty actor list until it ticks, so tick first:
+    # otherwise cars left behind by a killed race/trainer survive the cleanup and get rammed
+    for _ in range(2):
+        await world.step()
+    inst.clean_actors_not_registered()
     overrides = args.overrides if getattr(args, "overrides", None) is not None else (
         json.load(open(args.params)) if args.params else {})
     log = []

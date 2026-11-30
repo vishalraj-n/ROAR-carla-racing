@@ -1,0 +1,29 @@
+{
+ "run": "runs/rl/sac5",
+ "ports": [
+  2000,
+  2010,
+  2020
+ ],
+ "steps": 6000000,
+ "save_every": 100000,
+ "resume": null,
+ "lr": 0.0003,
+ "gamma": 0.99,
+ "batch": 256,
+ "grad_steps": 1,
+ "learning_starts": 10000,
+ "net": [
+  256,
+  256
+ ],
+ "crash_penalty": 200.0,
+ "episode_steps": 1000,
+ "overrides": "{\"rl_off_m\": 0.25, \"rl_v\": 0.015, \"rl_cap\": 0.0}",
+ "mask": "[[2660, 1300]]",
+ "threads": 2,
+ "sde": true,
+ "target_entropy": "auto",
+ "log_std_init": -3.0,
+ "seed": 0
+}

@@ -119,6 +119,58 @@ class ControllerParams:
     kappa_smooth_m: float = 0.0
     steer_lpf: float = 0.0             # steer = a*last + (1-a)*new (0 = off)
     yaw_rate_lpf: float = 0.0          # same filter on the measured yaw rate
+    # learned residual (RL): a policy maps rl_features() to 3 numbers in [-1, 1], low-passed by rl_lpf:
+    # [0] lateral shift of the reference (left +, x rl_off_m metres), [1] target-speed scale 1 + rl_v*a,
+    # [2] throttle-cap scale exp(rl_cap*a). Only active when a policy (or a fixed rl_action) is set.
+    rl_off_m: float = 0.5
+    rl_v: float = 0.03
+    rl_cap: float = 0.25
+    rl_lpf: float = 0.7
+    # fence guard for the residual's reference shift (0 = off): the shifted reference may not come closer than
+    # rl_fence_min metres (car centre) to either fence over the next rl_fence_look stations; where the line
+    # itself is closer than that, the policy cannot shift toward that fence at all (hairpin approach 2702-2740)
+    rl_fence_min: float = 0.0
+    rl_fence_look: int = 20
+    # after a start or respawn the policy stays off until the car passes this station above 20 m/s, exactly
+    # like training (rl_env drives from rest to its handover station 300 with the normal controller): the
+    # standing launch is a state the policy never saw (0 = act from the first tick)
+    rl_start_idx: int = 300
+
+
+def station_mask(n, ranges, ramp=20):
+    """Per-station 0..1 mask for the RL residual: 1 inside the [lo, hi] station ranges (lo > hi wraps past
+    the line's end), linear ramps of `ramp` stations on both sides, 0 elsewhere."""
+    m = np.zeros(n)
+    k = np.arange(n)
+    for lo, hi in ranges:
+        span = (hi - lo) % n
+        d_in = (k - lo) % n                                   # stations after lo
+        inside = d_in <= span
+        m[inside] = 1.0
+        before = np.minimum((lo - k) % n, (k - hi) % n)       # distance to the range when outside
+        r = np.clip(1.0 - before / max(ramp, 1), 0.0, 1.0)
+        m = np.maximum(m, np.where(inside, 1.0, r))
+    return m
+
+
+class NumpyPolicy:
+    """Deterministic SAC actor exported to .npz (W0,b0,W1,b1,...,Wmu,bmu): tanh(mu(relu(...relu(x))))."""
+
+    def __init__(self, path):
+        d = np.load(path)
+        n = len([k for k in d.files if k.startswith("W") and k[1:].isdigit()])
+        self.layers = [(d[f"W{k}"], d[f"b{k}"]) for k in range(n)]
+        self.mu = (d["Wmu"], d["bmu"])
+        self.clip = float(d["mu_clip"]) if "mu_clip" in d.files else None   # gSDE actors clip the mean
+
+    def __call__(self, x):
+        h = np.asarray(x, dtype=np.float32)
+        for W, b in self.layers:
+            h = np.maximum(W @ h + b, 0.0)
+        m = self.mu[0] @ h + self.mu[1]
+        if self.clip is not None:
+            m = np.clip(m, -self.clip, self.clip)
+        return np.tanh(m)
 
 
 class RacingController:
@@ -161,6 +213,18 @@ class RacingController:
         self._lqr_key = None
         self._blend = None   # (start s, initial lateral offset)
         self._launch_left = None
+        # learned residual (see ControllerParams.rl_*): rl_policy(features) -> action, or a fixed rl_action
+        # set from outside each tick (training); rl_mask (per station, 0..1) scales the action
+        self.rl_policy = None
+        self.rl_action = None
+        self.rl_mask = None
+        self.rl_a = np.zeros(3)
+        self._rl_armed = False  # see ControllerParams.rl_start_idx
+        self.alpha = None       # line offset from the centreline and fence offsets (line file arrays)
+        self.fence_l = None
+        self.fence_r = None
+        self._last_thr = 0.0
+        self._last_brk = 0.0
 
     # ------------------------------------------------------------------ path
     def localize(self, pos):
@@ -182,6 +246,7 @@ class RacingController:
     def _start_blend(self, pos):
         self._blend = (float(self.s[self.idx]), self.cross_track_error(pos, self.idx))
         self._launch_left = int(self.p.launch_reverse_ticks)  # (re)arm the launch trick
+        self._rl_armed = False                                  # policy off until rl_start_idx again
         # forget pre-teleport state: the yaw jump would otherwise read as a huge yaw rate and the
         # LQR would answer with full lock -> immediate re-crash -> respawn loop
         self.last_yaw = None
@@ -242,10 +307,79 @@ class RacingController:
             self._ks_key = w
         return self._ks
 
+    # ------------------------------------------------------- learned residual
+    RL_PREVIEW_S = (0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0)
+
+    def _peek_idx(self, pos):
+        """localize() without changing any state."""
+        if self.idx is None:
+            return int(np.argmin(np.linalg.norm(self.xy - pos, axis=1)))
+        cand = (self.idx + np.arange(-5, self.p.search_window)) % self.N
+        d = np.linalg.norm(self.xy[cand] - pos, axis=1)
+        j = int(np.argmin(d))
+        if d[j] > 20.0:
+            return int(np.argmin(np.linalg.norm(self.xy - pos, axis=1)))
+        return int(cand[j])
+
+    def rl_features(self, pos, yaw, speed, vel=None, dt=0.05):
+        """Policy input (31 floats). Pure: reads but never changes controller state, so the training
+        environment and step() see exactly the same numbers."""
+        pos = np.asarray(pos[:2], dtype=float)
+        idx = self._peek_idx(pos)
+        c, s = np.cos(yaw), np.sin(yaw)
+        vel = np.array([c, s]) * speed if vel is None else np.asarray(vel[:2], dtype=float)
+        u = c * vel[0] + s * vel[1]
+        vy = -s * vel[0] + c * vel[1]
+        beta = float(np.arctan2(vy, max(u, 1.0))) if speed > 5.0 else 0.0
+        yr = 0.0 if self.last_yaw is None else wrap(yaw - self.last_yaw) / dt
+        cte = self.cross_track_error(pos, idx)
+        e2 = wrap(yaw - self.heading[idx])
+        look = [self.point_ahead(idx, max(u, 5.0) * t) for t in self.RL_PREVIEW_S]
+        kap = self.kappa[look] * 30.0
+        dv = (self.p.speed_scale * self.v_ref[look] - speed) / 20.0
+        if self.alpha is not None and self.fence_l is not None:
+            lat = self.alpha[idx] + cte
+            fl, fr = (self.fence_l[idx] - lat) / 5.0, (lat - self.fence_r[idx]) / 5.0
+        else:
+            fl = fr = 1.0
+        return np.concatenate([[speed / 70.0, vy / 10.0, yr, 2.0 * beta, cte / 2.0, 5.0 * e2, fl, fr],
+                               kap, dv, [self.last_steer, self._last_thr, self._last_brk], self.rl_a,
+                               [self._recent_accel / 10.0]]).astype(np.float32)
+
+    def _rl_step(self, pos, yaw, speed, vel, dt):
+        """-> (reference shift m, speed scale, cap scale); neutral when no policy/action is set."""
+        if self.rl_policy is None and self.rl_action is None:
+            return 0.0, 1.0, 1.0
+        idx = self._peek_idx(np.asarray(pos[:2], dtype=float))
+        if self.p.rl_start_idx > 0 and not self._rl_armed:
+            if self.p.rl_start_idx <= idx < self.p.rl_start_idx + 200 and speed > 20.0:
+                self._rl_armed = True
+            else:
+                self.rl_a = np.zeros(3)
+                return 0.0, 1.0, 1.0
+        if self.rl_action is not None:
+            raw = np.asarray(self.rl_action, dtype=float)
+        else:
+            raw = np.asarray(self.rl_policy(self.rl_features(pos, yaw, speed, vel, dt)), dtype=float)
+        raw = np.clip(raw, -1.0, 1.0)
+        if self.rl_mask is not None:
+            raw = raw * float(self.rl_mask[idx])
+        self.rl_a = self.p.rl_lpf * self.rl_a + (1.0 - self.p.rl_lpf) * raw
+        a = self.rl_a
+        off = self.p.rl_off_m * a[0]
+        if self.p.rl_fence_min > 0 and self.alpha is not None and self.fence_l is not None:
+            w = (idx + np.arange(self.p.rl_fence_look + 1)) % self.N
+            room_l = float(np.min(self.fence_l[w] - self.alpha[w]))
+            room_r = float(np.min(self.alpha[w] - self.fence_r[w]))
+            off = min(off, max(0.0, room_l - self.p.rl_fence_min))
+            off = max(off, -max(0.0, room_r - self.p.rl_fence_min))
+        return off, 1.0 + self.p.rl_v * a[1], float(np.exp(self.p.rl_cap * a[2]))
+
     # --------------------------------------------------------------- control
     def step(self, pos, yaw, speed, dt=0.05, vel=None):
         p = self.p
         pos = np.asarray(pos[:2], dtype=float)
+        rl_off, rl_vs, rl_cs = self._rl_step(pos, yaw, speed, vel, dt)
         self._check_teleport(pos, speed, dt)
         idx = self.localize(pos)
         if getattr(self, "_recover", False) and self.p.respawn_recovery:
@@ -278,7 +412,7 @@ class RacingController:
             c, sn = np.cos(yaw), np.sin(yaw)
             u = max(c * vel[0] + sn * vel[1], 3.0)
             vy = -sn * vel[0] + c * vel[1]
-            e1 = self.cross_track_error(pos, idx) - self.ref_offset(idx)
+            e1 = self.cross_track_error(pos, idx) - self.ref_offset(idx) - rl_off
             e2 = wrap(yaw - self.heading[idx])
             e1d = vy + u * np.sin(e2)
             e2d = yaw_rate - u * kap[idx]
@@ -351,7 +485,7 @@ class RacingController:
         look = max(speed, 1.0) * (p.lag_s + p.speed_preview_s)
         j = self.point_ahead(idx, look)
         j1 = (j + 1) % self.N
-        sc = p.speed_scale
+        sc = p.speed_scale * rl_vs
         v_tgt = sc * self.v_ref[j]
         a_ff = sc * sc * (self.v_ref[j1] ** 2 - self.v_ref[j] ** 2) / (2 * max(self.seg[j], 1e-3))
         a_des = a_ff + p.kv * (v_tgt - speed) + p.a_des_offset
@@ -389,7 +523,7 @@ class RacingController:
             a_lat = speed * speed * abs(self.kappa[ic])
             if p.ellipse_measured:
                 a_lat = max(a_lat, abs(speed * yaw_rate))
-            ell = p.ellipse_alat * (self.ell_scale[ic] if self.ell_scale is not None else 1.0)
+            ell = p.ellipse_alat * rl_cs * (self.ell_scale[ic] if self.ell_scale is not None else 1.0)
             x = min(1.0, a_lat / ell)
             n_exp = p.ellipse_exp if self.ell_exp is None else float(self.ell_exp[ic])
             if n_exp == 2.0:
@@ -422,6 +556,7 @@ class RacingController:
                          and self.env_scale is not None and self.env_scale[idx] > 1.0)   # only on boosted approaches
         if p.hbt_s1 > p.hbt_s0 and p.hbt_s0 <= idx < p.hbt_s1 and speed >= p.hbt_min_speed:
             hand_brake = 1
+        self._last_thr, self._last_brk = throttle, brake
         info = dict(idx=idx, v_tgt=v_tgt, cte=self.cross_track_error(pos, idx), lookahead=L_la, reverse=reverse,
                     hand_brake=hand_brake,
                     a_req=a_req, a_des=a_des, beta=beta_deg, a_meas=a_meas, a_residual=a_residual,

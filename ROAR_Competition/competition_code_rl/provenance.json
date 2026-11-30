@@ -1,0 +1,30 @@
+{
+ "variant": "RL version: competition_code_safe + learned residual (SAC actor, numpy only)",
+ "rl_actor": "runs/rl/sac4/actor_300000.npz",
+ "rl_overrides": {
+  "rl_off_m": 0.25,
+  "rl_v": 0.015,
+  "rl_cap": 0.0
+ },
+ "rl_mask": [
+  [
+   2660,
+   795
+  ]
+ ],
+ "base": "ROAR_Competition/competition_code_safe (same racing_line.npz and controller params)",
+ "base_provenance": {
+  "variant": "SAFE version (zero crashes in testing). The fastest version is ROAR_Competition/competition_code.",
+  "result": "315.46 s clean (6 runs), tiny action noise 315.59 s mean 0/60 crashes, standard noise 0/30 crashes, 6-tick hand-brake tap at all 7 drift corners 0/14 crashes (fast version: 4-tick tap at corner 4 crashed 5/6)",
+  "line": "runs/lines/safe_a4.npz = bo14_kb40 + line moved away from the inside fence at two apexes (corner_bo _bumps [[716, 30, 0.5], [894, 26, 0.3]]): corner 4 apex (station 719: 1.28 m -> 1.77 m from the inside fence) and corner 5 apex (station 896: 1.36 m -> 1.65 m). When the car over-rotates 30+ deg its front inside corner swings ~2 m toward the fence there; this is how the one tiny-noise crash of the fast version happened.",
+  "retime_vp_file": "runs/lines/safe_a4.vp.json",
+  "controller": "identical to the fast version (same code and controller_params.json)",
+  "test_method": "roar_racing/evaluate.py _kick: hand brake held for N control ticks at a chosen station on every lap (induced oversteer), batches in runs/safe/",
+  "fast_version": {
+   "result": "315.0-315.1 s clean (10 runs), micro action noise 0/34 crashes (mean ~315.2), standard noise 0/36 crashes (old line: 2/28 there)",
+   "line": "runs/lines/bo14_kb40.npz = bo14_sel + an outward (left, away from the inside fence) 0.4 m raised-cosine bump at station 255, radius 40 stations (corner_bo _bumps [[255, 40, 0.4]]): the fence juts in at stations 255-270 where the car's corner cleared it by only ~0.08 m in every run and both stress-noise crashes of the 2026-11-23 verification happened; clearance now ~0.43 m, planned lap time +0.002 s",
+   "retime_vp_file": "runs/lines/bo14_kb40.vp.json",
+   "controller": "unchanged params (beta_k -0.25, ellipse_preview_s 0.3); controller code gained opt-in params that are all off"
+  }
+ }
+}

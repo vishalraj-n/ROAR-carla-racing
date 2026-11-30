@@ -1,0 +1,14 @@
+{"n": 0, "dir": "sac15_300k", "seed": null, "res": {"elapsed": 314.55, "wall": 20.3, "steps": 6291, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.664, "progress": 8319, "min_clear": 1.141}}
+{"n": 1, "dir": "sac15_300k", "seed": 8000, "res": {"elapsed": 314.9, "wall": 21.3, "steps": 6298, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.665, "progress": 8319, "min_clear": 1.144}}
+{"n": 2, "dir": "sac15_300k", "seed": null, "res": {"elapsed": 314.5, "wall": 20.5, "steps": 6290, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.664, "progress": 8319, "min_clear": 1.141}}
+{"n": 3, "dir": "sac15_300k", "seed": 8001, "res": {"elapsed": 314.85, "wall": 22.0, "steps": 6297, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.663, "progress": 8319, "min_clear": 1.135}}
+{"n": 4, "dir": "sac15_300k", "seed": 8002, "res": {"elapsed": 314.85, "wall": 21.4, "steps": 6297, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.664, "progress": 8319, "min_clear": 1.152}}
+{"n": 5, "dir": "sac15_300k", "seed": 8003, "res": {"elapsed": 314.8, "wall": 21.9, "steps": 6296, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.662, "progress": 8319, "min_clear": 1.138}}
+{"n": 6, "dir": "sac15_300k", "seed": 8004, "res": {"elapsed": 314.8, "wall": 21.2, "steps": 6296, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.666, "progress": 8319, "min_clear": 1.147}}
+{"n": 7, "dir": "sac15_300k", "seed": 8005, "res": {"elapsed": 314.85, "wall": 21.3, "steps": 6297, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.663, "progress": 8319, "min_clear": 1.146}}
+{"n": 8, "dir": "sac15_300k", "seed": 8006, "res": {"elapsed": 314.8, "wall": 21.3, "steps": 6296, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.664, "progress": 8319, "min_clear": 1.147}}
+{"n": 9, "dir": "sac15_300k", "seed": 8007, "res": {"elapsed": 314.85, "wall": 20.7, "steps": 6297, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.664, "progress": 8319, "min_clear": 1.136}}
+{"n": 10, "dir": "sac15_300k", "seed": 8008, "res": {"elapsed": 314.85, "wall": 21.6, "steps": 6297, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.665, "progress": 8319, "min_clear": 1.144}}
+{"n": 11, "dir": "sac15_300k", "seed": 8009, "res": {"elapsed": 314.8, "wall": 21.1, "steps": 6296, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.664, "progress": 8319, "min_clear": 1.157}}
+{"n": 12, "dir": "sac15_300k", "seed": 8010, "res": {"elapsed": 314.75, "wall": 21.5, "steps": 6295, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.665, "progress": 8319, "min_clear": 1.144}}
+{"n": 13, "dir": "sac15_300k", "seed": 8011, "res": {"elapsed": 315.0, "wall": 20.6, "steps": 6300, "respawns": 0, "collision_steps": 0, "max_abs_cte": 3.665, "progress": 8319, "min_clear": 1.138}}

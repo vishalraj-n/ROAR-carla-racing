@@ -1,0 +1,22 @@
+[
+ {
+  "_tag": "base",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lesmo/l3_lines/base.npz"
+ },
+ {
+  "_tag": "l10",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lesmo/l3_lines/l10.npz"
+ },
+ {
+  "_tag": "l15",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lesmo/l3_lines/l15.npz"
+ },
+ {
+  "_tag": "hp15",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lesmo/l3_lines/hp15.npz"
+ },
+ {
+  "_tag": "l10_hp15",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lesmo/l3_lines/l10_hp15.npz"
+ }
+]

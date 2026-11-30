@@ -34,3 +34,24 @@ runs/safe/*_logs/
 runs/safe/*_lines/
 runs/safe/*.log
 runs/safe/folder_check_*
+# RL runs: keep args, eval results and exported actors; not checkpoints, replay buffers or race logs
+runs/rl/*/ckpt_*
+runs/rl/*/final.zip
+runs/rl/*/eval_logs/
+runs/rl/*/*_logs/
+runs/rl/folder_check/*.npz
+runs/rl/folder_backups/
+runs/rl/cand/
+runs/rl/*_logs/
+runs/rl/smoke/
+runs/rl/*/*.log
+runs/rl/*.log
+runs/lesmo/*_logs/
+runs/lesmo/*_lines/
+runs/lesmo/*.log
+!runs/lines/a_apex.npz
+!runs/lines/a_apex.vp.json
+!runs/lines/a_apex_l10.npz
+!runs/lines/a_apex_l10.vp.json
+!runs/lines/safe_a4_l10_hp15.npz
+!runs/lines/safe_a4_l10_hp15.vp.json
