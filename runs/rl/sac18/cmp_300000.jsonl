@@ -1,0 +1,12 @@
+{"arm": "rl", "i": 0, "noisy": false, "t": 315.5, "respawns": 0, "min_clear": 1.135, "err": null, "when": 1796050642.7428668}
+{"arm": "rl", "i": 0, "noisy": true, "t": 315.6, "respawns": 0, "min_clear": 1.133, "err": null, "when": 1796050665.7310667}
+{"arm": "rl", "i": 1, "noisy": false, "t": 315.5, "respawns": 0, "min_clear": 1.135, "err": null, "when": 1796050689.5101051}
+{"arm": "rl", "i": 1, "noisy": true, "t": 315.75, "respawns": 0, "min_clear": 1.142, "err": null, "when": 1796050713.5462961}
+{"arm": "rl", "i": 2, "noisy": false, "t": 315.5, "respawns": 0, "min_clear": 1.135, "err": null, "when": 1796050737.4841425}
+{"arm": "rl", "i": 2, "noisy": true, "t": 315.95, "respawns": 0, "min_clear": 1.151, "err": null, "when": 1796050761.138015}
+{"arm": "rl", "i": 3, "noisy": false, "t": 315.65, "respawns": 0, "min_clear": 1.143, "err": null, "when": 1796050784.8780904}
+{"arm": "rl", "i": 3, "noisy": true, "t": 316.0, "respawns": 0, "min_clear": 1.14, "err": null, "when": 1796050808.9426806}
+{"arm": "rl", "i": 4, "noisy": false, "t": 315.5, "respawns": 0, "min_clear": 1.135, "err": null, "when": 1796050832.4679081}
+{"arm": "rl", "i": 4, "noisy": true, "t": 315.9, "respawns": 0, "min_clear": 1.139, "err": null, "when": 1796050856.5398278}
+{"arm": "rl", "i": 5, "noisy": false, "t": 315.5, "respawns": 0, "min_clear": 1.135, "err": null, "when": 1796050879.9515488}
+{"arm": "rl", "i": 5, "noisy": true, "t": 315.75, "respawns": 0, "min_clear": 1.155, "err": null, "when": 1796050904.3562667}

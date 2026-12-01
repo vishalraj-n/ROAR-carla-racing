@@ -336,6 +336,12 @@ now applies `--seed` on resume) single checkpoints +0.000 to +0.058 s, its soup 
 sac16 widened the mask to `[[1872, 795]]` (adds corner 7): 0 crashes but every checkpoint 0.35-0.45 s/race
 slower (+0.21-0.25 s in the new section 1872-2660 and +0.15-0.18 s in 418-602), like corner 5 in sac5: the
 residual only pays from the hairpin to corner 4.
+sac18 tested whether a *separate* corner-7 specialist could win there (fresh network, sac4 recipe, mask
+`[[1872, 2660]]` only, normal controller elsewhere, 500k steps): paired vs the normal controller on A_apex
+(6 clean + 6 micro per checkpoint) +0.41/+0.19/+0.33/+1.14/+0.12 s clean at 100k-500k, 6 training crashes, training
+laps 103.19-103.30 s vs 103.11 s. No policy beats the normal controller in 795-2660 (corner 5: sac5; corner 7:
+sac16, sac18), so a hierarchical / switching policy has nothing to switch to: the station mask already is the
+best switch.
 
 **`competition_code_apex_rl` and `competition_code_apex_rl_l10` now hold soup14** (sac13 250k builds in
 `runs/rl/folder_backups/*_sac13_250k`). Reliability of the actual folders (`runs/rl/reliab/rs_micro`,
