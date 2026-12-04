@@ -1,0 +1,22 @@
+[
+ {
+  "_tag": "base",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/a_apex.npz",
+  "rev_brake": 0
+ },
+ {
+  "_tag": "rev20",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev20.npz",
+  "rev_brake": 1
+ },
+ {
+  "_tag": "rev24",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev24.npz",
+  "rev_brake": 1
+ },
+ {
+  "_tag": "rev27",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev27.npz",
+  "rev_brake": 1
+ }
+]

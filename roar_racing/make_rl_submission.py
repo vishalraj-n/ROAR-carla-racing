@@ -20,7 +20,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SAFE = os.path.join(ROOT, "ROAR_Competition", "competition_code_safe")
-FAST = os.path.join(ROOT, "ROAR_Competition", "competition_code")
+FAST = os.path.join(ROOT, "ROAR_Competition", "competition_code_fast")
 
 ANCHOR = """        vehicle_location = self.location_sensor.get_last_gym_observation()
         self.controller.localize(np.asarray(vehicle_location[:2]))
@@ -39,6 +39,10 @@ PATCH = """        # Learned residual (SAC actor exported to numpy, see roar_rac
             self.controller.rl_policy = NumpyPolicy(_pol)
             if _rl.get("mask"):
                 self.controller.rl_mask = station_mask(len(line["line"]), _rl["mask"])
+        # reverse-braking zones (only in lines retimed with "rev"; inert unless controller_params has rev_brake 1)
+        for _k in ("rev_floor", "rev_lock"):
+            if _k in line.files:
+                setattr(self.controller, _k, line[_k])
 """
 
 

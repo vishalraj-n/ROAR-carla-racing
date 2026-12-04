@@ -9,7 +9,7 @@ from accel_residual import AccelResidual, BOUNDS, LIMIT, station_grid
 from controller import ControllerParams, RacingController
 
 ROOT = Path(__file__).resolve().parents[1]
-COMP = ROOT / "ROAR_Competition" / "competition_code"
+COMP = ROOT / "ROAR_Competition" / "competition_code_fast"
 
 
 class TestAccelResidual(unittest.TestCase):

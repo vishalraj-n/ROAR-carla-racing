@@ -55,3 +55,7 @@ runs/lesmo/*.log
 !runs/lines/a_apex_l10.vp.json
 !runs/lines/safe_a4_l10_hp15.npz
 !runs/lines/safe_a4_l10_hp15.vp.json
+runs/reverse/*_logs/
+runs/reverse/*.log
+runs/reverse/cand/
+runs/reverse/lines/*.npz

@@ -26,7 +26,7 @@ sys.path.insert(0, HERE)
 import racing_line as rl  # noqa: E402
 from retime import retime  # noqa: E402
 
-COMP = os.path.join(ROOT, "ROAR_Competition", "competition_code")
+COMP = os.path.join(ROOT, "ROAR_Competition", "competition_code_fast")
 LINES = os.path.join(ROOT, "runs", "lines")
 PY = sys.executable
 LEAD = 60                      # section starts this many stations before its first corner

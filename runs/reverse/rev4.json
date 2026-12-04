@@ -1,0 +1,47 @@
+[
+ {
+  "_tag": "base",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/lines/a_apex.npz",
+  "rev_brake": 0
+ },
+ {
+  "_tag": "r24c3",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev24_c3.npz",
+  "rev_brake": 1
+ },
+ {
+  "_tag": "r24c5",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev24_c5.npz",
+  "rev_brake": 1
+ },
+ {
+  "_tag": "r24c6",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev24_c6.npz",
+  "rev_brake": 1
+ },
+ {
+  "_tag": "r24c9",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev24_c9.npz",
+  "rev_brake": 1
+ },
+ {
+  "_tag": "r27c3",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev27_c3.npz",
+  "rev_brake": 1
+ },
+ {
+  "_tag": "r27c5",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev27_c5.npz",
+  "rev_brake": 1
+ },
+ {
+  "_tag": "r27c6",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev27_c6.npz",
+  "rev_brake": 1
+ },
+ {
+  "_tag": "r27c9",
+  "_line": "/home/vishal_airl/Desktop/vishal/carla racing/runs/reverse/lines/a_apex_rev27_c9.npz",
+  "rev_brake": 1
+ }
+]

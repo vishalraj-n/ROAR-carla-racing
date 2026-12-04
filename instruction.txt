@@ -1,0 +1,29 @@
+ROAR Simulation Racing Series, Fall 2026 (Monza v1.1): submission instructions
+
+SOLUTION
+  ROAR_Competition/competition_code/submission.py
+
+  This is one self-contained file. It contains the controller code, the precomputed racing line and the
+  weights of a small learned policy (evaluated with numpy). It reads no other file. The
+  competition_runner.py and infrastructure.py next to it are the unmodified starter-kit files.
+
+HOW TO RUN
+  Use the standard procedure:
+      cd ROAR_Competition/competition_code
+      python competition_runner.py
+  Alternatively, copy submission.py into a fresh starter-kit competition_code folder.
+
+ADDITIONAL PACKAGES
+  None. It uses only numpy, the Python standard library and the starter-kit packages
+  (roar_py_interface, roar_py_carla, carla 0.9.12).
+
+EXPECTED RESULT
+  About 314.5 s for 3 laps, with no collisions, in our local runs.
+
+NOTES
+  - The controller sends reverse=1 for a single control tick at the standing start. This makes the car
+    engage its gear sooner; after that it never uses reverse. We checked with the organisers before
+    submitting, and reverse is allowed.
+  - submission.py does not call receive_observation() or world.step().
+  - Everything else in this repository is development code and alternative entries. None of it is needed
+    to evaluate the submission.

@@ -2,7 +2,7 @@
 import sys, os, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 f = sys.argv[1]
-lf = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].endswith(".npz") else os.path.join(HERE, "..", "ROAR_Competition", "competition_code", "racing_line.npz")
+lf = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].endswith(".npz") else os.path.join(HERE, "..", "ROAR_Competition", "competition_code_fast", "racing_line.npz")
 d = np.load(f); a = d["data"]; c = list(d["cols"]); ln = np.load(lf)
 idx = a[60:, c.index("idx")].astype(int); pos = a[60:, :2]
 lat = np.einsum("ij,ij->i", pos - ln["center"][idx], ln["normals"][idx])

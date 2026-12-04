@@ -18,7 +18,7 @@ from splice_line import splice
 
 ROOT = Path(__file__).resolve().parents[1]
 LINES = ROOT / "runs" / "lines"
-COMP = ROOT / "ROAR_Competition" / "competition_code"
+COMP = ROOT / "ROAR_Competition" / "competition_code_fast"
 SPLITS = [(900, 1020), (1020, 1200), (900, 1200), (3800, 4200), (3900, 4000)]
 
 

@@ -2,7 +2,7 @@
 adaptive pure-pursuit lateral control, model-inverse longitudinal control.
 
 Pure numpy, no simulator dependency, so it can be unit-tested offline and
-reused unchanged inside competition_code/submission.py.
+reused unchanged as racing_controller.py in the multi-file submission folders.
 
 Conventions (ROAR_PY coordinates, as delivered by the location / rpy sensors):
   * position (x, y) in metres, yaw = rpy[2] in radians.
@@ -110,6 +110,17 @@ class ControllerParams:
     # CARLA's automatic gearbox idles ~1.5 s in neutral on a standing start; one control tick with
     # reverse=1 makes it engage 1st gear immediately (measured: moving at 0.3 s instead of 1.5 s)
     launch_reverse_ticks: int = 1
+    # Reverse braking (default off; rules gray area, see README): reverse=1 while still rolling forward makes
+    # CARLA's drivetrain brake at ~19-21 m/s2 (reverse alone) / ~27 m/s2 (reverse + full brake) with no actuator
+    # lag, vs ~12-17 m/s2 for the brake alone. Active only where the line file's rev_floor > 0.
+    rev_brake: int = 0
+    rev_env_frac: float = 0.9      # braking envelope uses max(normal decel, rev_env_frac * rev_floor[idx])
+    rev_on: float = 1.0            # engage when the requested decel exceeds rev_on * normal full-brake decel
+    rev_min_speed: float = 10.0    # m/s
+    rev_max_beta: float = 5.0      # deg body slip above which reverse is not used
+    rev_max_alat: float = 10.0     # m/s2 measured lateral accel (|speed * yaw rate|) above which it is not used
+    rev_unlock_ticks: int = 2      # brake released this many ticks after reverse ends (locked wheels spin up)
+    # (reverse + held brake locks the driven wheels: ~27 m/s2 sliding decel until the brake is released)
     yaw_kappa_preview_s: float = 0.1
     respawn_recovery: int = 1          # after a teleport: brake to rest with straight wheels, then relaunch
     search_window: int = 60            # path index search window (points)
@@ -199,6 +210,9 @@ class RacingController:
         self.L = float(seg.sum())
         self.v_ref = np.asarray(v_profile, dtype=float)
         self.brake_residual = None  # optional per-station correction to the accel request (m/s^2)
+        self.rev_floor = None       # optional per-station reverse-braking decel floor (m/s^2, 0 = not here)
+        self._rev_unlock = 0
+        self.rev_lock = None        # optional per-station 0/1: where reverse may lock (default: wherever rev_floor > 0)
         self.accel_residual = None
         self._previous_speed = None
         self._recent_accel = 0.0
@@ -513,6 +527,9 @@ class RacingController:
         a_b = p.env_brake_frac * float(max_decel(speed))
         if self.env_scale is not None:
             a_b *= self.env_scale[idx]
+        rev_here = bool(p.rev_brake and self.rev_floor is not None and self.rev_floor[idx] > 0)
+        if rev_here:
+            a_b = max(a_b, p.rev_env_frac * float(self.rev_floor[idx]))
         v_env = float(np.min(np.sqrt(v_ah ** 2 + 2 * a_b * d)))
         a_req = 0.0
         if speed > v_env:
@@ -545,6 +562,14 @@ class RacingController:
                 throttle = 1.0
         brake = float(np.clip(brake, 0.0, 1.0))
         reverse = 0
+        lock_ok = rev_here and (self.rev_lock is None or self.rev_lock[idx] > 0)
+        if (lock_ok and speed >= p.rev_min_speed and abs(beta_deg) <= p.rev_max_beta and not self._launch_left
+                and abs(speed * yaw_rate) <= p.rev_max_alat and -a_des > p.rev_on * float(max_decel(speed))):
+            reverse, throttle, brake = 1, 0.0, 1.0
+            self._rev_unlock = int(p.rev_unlock_ticks)
+        elif self._rev_unlock > 0:
+            self._rev_unlock -= 1
+            brake = 0.0
         if self._launch_left and speed < 0.5:
             reverse = 1
             self._launch_left -= 1

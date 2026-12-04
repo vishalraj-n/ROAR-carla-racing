@@ -41,6 +41,9 @@ def retime(src, dst, vp_dict):
     rsrc = vp_dict.pop("regions_src", None)   # line file whose curvature defines the corner regions
     hb_boost = vp_dict.pop("hb_boost", None)
     hb_span = vp_dict.pop("hb_span", 100)
+    # reverse braking {"decel": m/s^2, "ranges": [[lo, hi], ...] stations (wrap ok)}: straight-line braking floor
+    # in the profile, stored as rev_floor for the controller (rev_brake=1)
+    rev = vp_dict.pop("rev", None)
     regions = None
     if rsrc:
         k0, _ = rl.curvature_closed(np.load(rsrc)["line"])
@@ -86,7 +89,32 @@ def retime(src, dst, vp_dict):
     dv = speed_offset_array(d["center"], offsets) if offsets else None
     if dv is not None and not dv.any():
         dv = None  # all-zero offsets preserve the unmodified profile exactly
-    d["v"] = rl.speed_profile(kap, seg, vp, a_lat_arr=arr, e_arr=e_arr, cap_offsets=dv, brake_arr=b_arr)
+    floor = None
+    d.pop("rev_floor", None)
+    d.pop("rev_lock", None)
+    if rev and float(rev.get("decel", 0)) > 0:
+        from controller import station_mask
+        n = len(kap)
+        low = d["v"] ** 2 * np.abs(kap) < float(rev["alat_max"]) if rev.get("alat_max") else np.ones(n, bool)
+        # the controller may LOCK (reverse) only where the next `tail` stations are also low-a_lat: after a lock the
+        # car keeps braking for ~1 s (the clutch spins the heavy motor back up), and that tail must end before
+        # turn-in. The profile floor covers lock stations + their tail. ranges: [lo, hi] or [lo, hi, decel].
+        tail = int(rev.get("tail", 0))
+        floor, lock_all = np.zeros(n), np.zeros(n, bool)
+        for r in rev.get("ranges", [[0, n - 1]]):
+            on = (station_mask(n, [r[:2]], ramp=0) > 0) & low
+            lock = on.copy()
+            for k in range(1, tail + 1):
+                lock &= np.roll(on, -k)
+            flo = lock.copy()
+            for k in range(1, tail + 1):
+                flo |= np.roll(lock, k)
+            floor = np.maximum(floor, float(r[2] if len(r) > 2 else rev["decel"]) * flo)
+            lock_all |= lock
+        d["rev_floor"] = floor
+        d["rev_lock"] = lock_all.astype(float)
+    d["v"] = rl.speed_profile(kap, seg, vp, a_lat_arr=arr, e_arr=e_arr, cap_offsets=dv, brake_arr=b_arr,
+                              brake_floor=floor)
     d["lap_time"] = rl.lap_time(d["v"], seg)
     np.savez(dst, **d)
     return d["lap_time"]

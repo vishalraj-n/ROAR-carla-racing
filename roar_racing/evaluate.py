@@ -16,7 +16,7 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-COMP = os.path.join(os.path.dirname(HERE), "ROAR_Competition", "competition_code")
+COMP = os.path.join(os.path.dirname(HERE), "ROAR_Competition", "competition_code_fast")
 OFFICIAL_COMP = COMP
 if "--comp-dir" in sys.argv:   # run another submission folder (e.g. a reference entry)
     COMP = os.path.abspath(sys.argv[sys.argv.index("--comp-dir") + 1])
@@ -39,9 +39,10 @@ def make_logged_solution(log, param_overrides):
             rl_pol = param_overrides.get("_rl_policy")          # .npz of an exported SAC actor (rl_train.py)
             if line_file or brake_residual or accel_cfg is not None or rl_pol:
                 params = self.controller.p
-                if brake_residual or accel_cfg is not None or rl_pol:
+                own = any(k.startswith("rev_") for k in param_overrides)   # params only roar_racing/controller has
+                if brake_residual or accel_cfg is not None or rl_pol or own:
                     from controller import RacingController
-                    if rl_pol:                                  # the submission's params class predates rl_*
+                    if rl_pol or own:                           # the submission's params class predates rl_*/rev_*
                         from controller import ControllerParams as _CP
                         params = _CP()
                         for _f, _v in vars(self.controller.p).items():
@@ -52,7 +53,7 @@ def make_logged_solution(log, param_overrides):
                     self.controller = RacingController(ln["line"], ln["v"], ln["kappa"], params,
                                                        ell_scale=ln["ell_scale"] if "ell_scale" in ln.files else None,
                                            env_scale=ln["env_scale"] if "env_scale" in ln.files else None)
-                    for _k in ("ff_scale", "fb_scale", "ell_exp", "bk_scale", "w_r", "w_e1", "w_e2"):
+                    for _k in ("ff_scale", "fb_scale", "ell_exp", "bk_scale", "w_r", "w_e1", "w_e2", "rev_floor", "rev_lock"):
                         if _k in ln.files:
                             setattr(self.controller, _k, ln[_k])
                     if rl_pol:

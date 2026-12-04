@@ -33,7 +33,7 @@ from controller import RacingController, ControllerParams  # noqa: E402
 
 LINE_ARRAYS = ("ff_scale", "fb_scale", "ell_exp", "bk_scale", "w_r", "w_e1", "w_e2")
 SAFE_LINE = os.path.join(ROOT, "runs", "lines", "safe_a4.npz")
-PARAMS = os.path.join(ROOT, "ROAR_Competition", "competition_code", "controller_params.json")
+PARAMS = os.path.join(ROOT, "ROAR_Competition", "competition_code_fast", "controller_params.json")
 TBASE = os.path.join(ROOT, "runs", "rl", "tbase_safe_a4.npz")
 OBS_DIM, ACT_DIM = 31, 3
 

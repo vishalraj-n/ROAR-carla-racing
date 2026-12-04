@@ -14,7 +14,7 @@ from vehicle_model import accel_full_throttle, max_decel
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-COMP = ROOT / "ROAR_Competition" / "competition_code"
+COMP = ROOT / "ROAR_Competition" / "competition_code_fast"
 SWEEPS = ROOT / "runs" / "sweeps"
 
 

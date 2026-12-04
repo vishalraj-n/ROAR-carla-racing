@@ -7,7 +7,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LN = np.load(os.path.join(HERE, "..", "ROAR_Competition", "competition_code", "racing_line.npz"))
+LN = np.load(os.path.join(HERE, "..", "ROAR_Competition", "competition_code_fast", "racing_line.npz"))
 C, NRM = LN["center"], LN["normals"]
 SEG = np.linalg.norm(np.roll(C, -1, 0) - C, axis=1)
 S = np.r_[0, np.cumsum(SEG)[:-1]]

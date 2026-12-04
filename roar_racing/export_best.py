@@ -2,7 +2,7 @@
 
     python roar_racing/export_best.py --study mt_v2 [--trial N] [--space mt]
 
-Writes ROAR_Competition/competition_code/{racing_line.npz, controller_params.json} and syncs
+Writes ROAR_Competition/competition_code_fast/{racing_line.npz, controller_params.json} and syncs
 controller code. Afterwards verify with:  python roar_racing/evaluate.py
 """
 import argparse
@@ -16,7 +16,7 @@ import optuna
 import sweep as sw
 import tune
 
-COMP = os.path.join(sw.ROOT, "ROAR_Competition", "competition_code")
+COMP = os.path.join(sw.ROOT, "ROAR_Competition", "competition_code_fast")
 
 
 def main():

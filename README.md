@@ -3,11 +3,22 @@
 Goal: win the ROAR Simulation Racing Series Fall 2026 (3 laps of Monza v1.1, CARLA 0.9.12,
 scored on simulated time; final submission due 2026-12-11).
 
+## Competition submission
+**The entry is `ROAR_Competition/competition_code/submission.py`**: one self-contained file (controller code,
+racing line and learned policy weights embedded; numpy only) next to the unmodified `competition_runner.py` and
+`infrastructure.py`. Run it the standard way: `cd ROAR_Competition/competition_code && python competition_runner.py`.
+No extra packages. Instructions for the organisers: [`instruction.txt`](instruction.txt). Everything else in this
+repository is development code and alternative entries, not needed for the evaluation.
+
+It is built from the multi-file folder `ROAR_Competition/competition_code_apex_rl/` by
+`python roar_racing/make_single_file.py`, and `python roar_racing/check_single_file.py <race log>` checks that
+both give identical controls on every tick (recorded and noisy inputs). Expected: ~314.5 s, no collisions.
+
 ## Layout
 | Path | What |
 |---|---|
 | `ROAR_PY/` | official ROAR_PY (git submodule, unmodified, installed editable) |
-| `ROAR_Competition/` | official starter kit (vendored); `competition_code/` = fastest non-RL entry (~315.0 s); **recommended entry: `competition_code_apex_rl/`** (~314.5 s, see Submissions) |
+| `ROAR_Competition/` | official starter kit (vendored); **`competition_code/` = the submitted entry** (single-file build of `competition_code_apex_rl/`, ~314.5 s); `competition_code_fast/` = fastest non-RL entry (~315.0 s, the development baseline the tools use) |
 | `ROAR_Competition/competition_code_safe/` | safe version, ~315.45 s, zero crashes in testing (same code and params, different line) |
 | `carla/Monza/` | Windows Monza build, run under Wine |
 | `roar_racing/` | our tooling: racing line, controller, sysid, evaluation, tuning |
@@ -74,16 +85,18 @@ scripts/sim_pool.sh stop
 ## Submissions
 | Folder | Time (clean) | Crashes in testing | Line |
 |---|---|---|---|
-| **`ROAR_Competition/competition_code_apex_rl/` (recommended, RL)** | **314.50–314.65 s** | **tiny noise 0/60 (+42 earlier), standard noise 0/40, corner-4 hand-brake taps 0/6** | `runs/lines/a_apex.npz` + learned residual (soup14) |
+| **`ROAR_Competition/competition_code/` (SUBMITTED: single-file build of apex_rl, identical controls)** | **314.45–314.55 s** | **final check 2026-12-04 (official flow, fresh sims): 8/8 races clean, 0 collisions (apex_rl folder: 8/8, 314.50–314.70 s)** | embedded (same as apex_rl) |
+| `ROAR_Competition/competition_code_apex_rl/` (source of the submission, multi-file, RL) | 314.50–314.65 s | **tiny noise 0/60 (+42 earlier), standard noise 0/40, corner-4 hand-brake taps 0/6** | `runs/lines/a_apex.npz` + learned residual (soup14) |
+| `ROAR_Competition/competition_code_apex_rl_norev/` (RL, no reverse anywhere; fallback only, reverse was ruled allowed) | 315.05–315.15 s | tiny noise 0/36, standard noise 0/20 (+0.70 s paired vs apex_rl: the car idles in neutral until 1.55 s instead of 0.35 s) | same as apex_rl, `launch_reverse_ticks` 0 |
 | `ROAR_Competition/competition_code_apex_rl_l10/` (RL + Lesmo bump) | ~314.60 s | tiny noise 0/60, standard noise 0/40 | `runs/lines/a_apex_l10.npz` + soup14 |
-| `ROAR_Competition/competition_code/` (no RL, fastest line) | ~315.0–315.1 s | tiny noise 1/66 (corner-4 spin), standard noise 0/44 | `runs/lines/bo14_kb40.npz` |
+| `ROAR_Competition/competition_code_fast/` (no RL, fastest line) | ~315.0–315.1 s | tiny noise 1/66 (corner-4 spin), standard noise 0/44 | `runs/lines/bo14_kb40.npz` |
 | `ROAR_Competition/competition_code_safe/` (no RL, safe line) | ~315.45 s | tiny noise 0/60, standard noise 0/30, 6-tick hand-brake tap at every drift corner 0/14 | `runs/lines/safe_a4.npz` |
 
 The RL entries are the safe folder's controller with the A_apex line (fast line + the corner-4 apex bump) and a
 small learned residual (SAC policy run as numpy, 31 inputs, acts only from the hairpin to corner 4; see
 "Learning-based residual" below). The safe line keeps more room to the inside fence at the corner-4 and corner-5
-apexes (step 13). A crash sends the car back to the start (100+ s). To submit a folder, use its contents as
-`competition_code/`. Summer-2026 winner: 319.65 s.
+apexes (step 13). A crash sends the car back to the start (100+ s). To submit another folder, build it into
+`competition_code/` with `python roar_racing/make_single_file.py --src <folder>`. Summer-2026 winner: 319.65 s.
 
 ## Pipeline (fastest submission: ~315.0–315.1 s clean, line `runs/lines/bo14_kb40.npz`)
 1. `roar_racing/vehicle_model.py`: measured accel(v, throttle), coasting and full-brake tables (v2, 2026-11-18:
@@ -347,6 +360,33 @@ best switch.
 `runs/rl/folder_backups/*_sac13_250k`). Reliability of the actual folders (`runs/rl/reliab/rs_micro`,
 `rs_stress`, paired seeds): apex_rl clean 314.50-314.65 s, 60 micro 314.788 s, 40 stress 320.518 s, 0/104
 crashes; apex_rl_l10 0/104 crashes, +0.107 +- 0.013 s micro / +0.121 s stress for the Lesmo bump.
+
+## Reverse gear: launch tick and reverse braking (2026-12-02)
+
+The rules only say the unmodified runner is used; the control dict has a `reverse` field. No past winner's
+race code sets it (summer 2026, spring 2026, fall 2025, summer 2025, 2024 and 2023 winners all send
+`reverse: 0`; the only `reverse = 1` in their repos is the starter kit's manual-driving `waypoint_collect.py`).
+Using it exploits CARLA drivetrain behaviour, so we asked the organisers. **Ruling (2026-12-03): reverse is
+allowed**, so the entry keeps the launch tick (`competition_code_apex_rl`).
+
+CARLA's Model 3 (`get_physics_control()`): one forward gear (ratio 2.0, final 4.0), `gear_switch_time` 0.5 s,
+clutch strength 10, motor moment of inertia 1.0, `max_rpm` 15000, brake torque 1500 Nm/wheel, tyre friction 3.5.
+
+- **Launch tick (all our entries):** `launch_reverse_ticks = 1` sends `reverse=1` for one tick at rest, which
+  engages the gear at once: the car moves at 0.35 s instead of 1.55 s. Cost of dropping it, measured with
+  `ROAR_Competition/competition_code_apex_rl_norev/` (same folder, `"launch_reverse_ticks": 0`): 315.05-315.15 s
+  clean, +0.70 s (se 0.017, n 30) paired with tiny noise, +0.66 s with standard noise, 0 crashes in 63 races.
+- **Reverse braking** (`roar_racing/reverse_probe.py`): `reverse=1` while rolling forward brakes at ~25-28 m/s2
+  from the first tick (normal brake ~14-17 m/s2 with 0.2 s lag); with the brake held, a single reverse tick
+  locks the driven wheels and the car slides at ~27 m/s2 until the brake is released. After release the clutch
+  has to spin the heavy motor back up: the car keeps braking for ~1 s and loses another ~9-13 m/s from 50-56 m/s,
+  and the rear grip is gone meanwhile (body slip -10 deg at turn-in, Lesmo/corner-5 crashes).
+- Most braking on this track happens in curves (hairpin approach a_lat ~11, corner 7 ~27 m/s2); with reverse
+  allowed only where the profile's a_lat < 8 m/s2 the speed-profile gain is ~0.07-0.14 s/lap. Controller
+  option `rev_brake` (lock + hold, unlock ticks, slip / a_lat gates) with `retime.py` `"rev": {"decel", "alat_max",
+  "tail", "ranges": [[lo, hi, decel]]}` (writes `rev_floor` / `rev_lock`): per-zone races without RL gave
+  corner 3 / corner 5 at most -0.2 s clean (Lesmo and hairpin lose 0.3-1.2 s); in the full entry (soup14 RL)
+  every zone loses (+0.07 to +0.26 s paired). **Not used**: the best reverse version is the launch tick only.
 
 ## Thin-margin spots shared by every entry (2026-11-30)
 

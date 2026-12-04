@@ -97,7 +97,7 @@ OFFSET_LIMIT = 1.5  # m/s (~5.4 km/h) at each window center
 
 def offset_baseline():
     """Reproduce the shipped line and controller; only the local caps may vary."""
-    comp = os.path.join(sw.ROOT, "ROAR_Competition", "competition_code")
+    comp = os.path.join(sw.ROOT, "ROAR_Competition", "competition_code_fast")
     with open(os.path.join(comp, "controller_params.json")) as f:
         cfg = json.load(f)
     with open(os.path.join(comp, "provenance.json")) as f:
